@@ -1,0 +1,411 @@
+# apps/api
+
+بک‌اند NestJS پلتفرم TLD.
+
+**وضعیت: فاز ۳-A.1 — پایه API تولیدی.** به‌جز دو endpoint سلامت و قرارداد، اکنون احراز هویت با توکن Supabase، endpoint کاربر جاری و نگاشت قطعی خطاهای دیتابیس وجود دارد. هیچ منطق محصولی دیگری در این پکیج نیست و مسیرهای مالی و دامنه فقط از طریق RLS و triggerهای دیتابیس محافظت می‌شوند.
+
+## اجرا
+
+```bash
+npm run dev --workspace @tld/api     # tsx watch روی src/main.ts
+npm run build --workspace @tld/api   # tsc به dist/
+npm run start --workspace @tld/api   # node dist/main.js
+```
+
+پورت پیش‌فرض `4000` است و از `API_PORT` خوانده می‌شود؛ پیشوند مسیرها `/api` است و از `API_PREFIX` خوانده می‌شود. مقدار نامعتبر پورت به `4000` و پیشوند خالی به `/api` برمی‌گردد.
+
+## پیکربندی
+
+دو متغیر محیطی الزامی‌اند:
+
+| متغیر | کاربرد |
+| --- | --- |
+| `SUPABASE_URL` | آدرس پروژه Supabase |
+| `SUPABASE_ANON_KEY` | کلید anon؛ تنها کلید مورد استفاده در API |
+
+اگر یکی از این‌ها نباشد، API پیش از گوش‌دادن به پورت با خطای `SupabaseConfigurationError` متوقف می‌شود و نام متغیر گم‌شده را می‌گوید؛ هیچ مقدار کلیدی در پیام خطا نوشته نمی‌شود. `SUPABASE_SERVICE_ROLE_KEY` در این پکیج خوانده نمی‌شود و نباید در API استفاده شود.
+
+## Endpointها
+
+- `GET /api/health` → `{ "status": "ok", "service": "tld-api", "phase": "0-B" }`
+- `GET /api/contracts` → `packageName`، `version` و `apiContractVersion` که مستقیماً از `@tld/contracts` خوانده می‌شوند
+- `GET /api/me` → پروفایل کاربر جاری
+
+### `GET /api/me`
+
+هدر `Authorization: Bearer <access token>` الزامی است. توکن با `supabase.auth.getUser` بررسی می‌شود و سپس پروفایل با همان توکن خوانده می‌شود؛ یعنی هر پرس‌وجو تحت RLS خود کاربر اجرا می‌شود. برای هر درخواست یک کلاینت Supabase جداگانه ساخته می‌شود (بدون persist، بدون refresh خودکار، با همان توکن).
+
+پاسخ موفق:
+
+```json
+{
+  "id": "uuid",
+  "phone": "09120000001",
+  "role": "driver",
+  "roleStatus": "active",
+  "kycStatus": "approved",
+  "preferredLanguage": "fa",
+  "createdAt": "2026-12-01T00:00:00.000Z"
+}
+```
+
+- بدون هدر یا با هدر غیر Bearer → `401 AUTH_TOKEN_MISSING`
+- توکن نامعتبر یا منقضی → `401 AUTH_TOKEN_INVALID`
+- نبودن ردیف پروفایل → `404 PROFILE_NOT_FOUND`
+- نبودن ردیف KYC → `kycStatus: null` (خطا نیست)
+
+پاسخ هرگز توکن، کلید یا راز دیگری را برنمی‌گرداند.
+
+## Endpointهای بار (`/api/loads`)
+
+همه با `Authorization: Bearer <access token>`؛ بدون توکن → `401 AUTH_TOKEN_MISSING`. هر پرس‌وجو با همان توکن کاربر و تحت RLS اجرا می‌شود؛ کلید service-role هرگز استفاده نمی‌شود.
+
+- `POST /api/loads` — ساخت پیش‌نویس (۲۰۱). `shipper_id` از توکن می‌آید و `load_status` نوشته نمی‌شود.
+- `GET /api/loads/mine?limit=&offset=` — بارهای خودِ کاربر، تازه‌ترین اول.
+- `GET /api/loads/matching?vehicleId=&trailerId=&limit=&offset=` — بارهای منتشرشده‌ای که خودروی تأییدشدهٔ راننده (و در صورت ارسال، تریلر) می‌تواند حمل کند.
+- `GET /api/loads/:id` — یک بار قابل‌مشاهده.
+- `PATCH /api/loads/:id` — ویرایش پیش‌نویس؛ فقط فیلدهای ارسال‌شده نوشته می‌شوند.
+- `POST /api/loads/:id/publish` — فقط `load_status` را می‌نویسد؛ `posted_at` را دیتابیس پر می‌کند.
+
+صفحه‌بندی عددی است: `limit` پیش‌فرض ۲۰، حداکثر ۵۰ (مقدار بزرگ‌تر به ۵۰ محدود می‌شود، رد نمی‌شود) و `offset` نامنفی. پاسخ فهرست‌ها `{ items, limit, offset, hasMore }` است.
+
+`GET /api/loads/matching` در هر درخواست حداکثر ۱۰۰ بارِ کاندید را بررسی می‌کند؛ برای هر کاندید تابع دیتابیس `tld_offer_matching_violation` صدا زده می‌شود و فقط کاندیدهایی می‌مانند که این تابع برایشان `null` برگرداند. هیچ قاعدهٔ ظرفیت، بدنه یا یخچال در JS پیاده نشده است. پاسخ `{ items, limit, nextOffset }` است و `nextOffset` را باید به‌عنوان `offset` بعدی فرستاد (`null` یعنی پایان).
+
+پول به شکل `"fare": { "amount": "45000000", "currency": "irr" }` است و فقط با `moneyFromJSON` از `@tld/contracts` خوانده می‌شود (اعشار، منفی، نماد علمی و سرریز → ۴۲۲).
+
+فیلدهای مدیریت‌شده (`shipperId`، `status`، `load_status`، `id`، `currency`، زمان‌ها) اگر در بدنه بیایند **رد** می‌شوند: `422 READ_ONLY_FIELD`. فیلد ناشناخته → `422 UNKNOWN_FIELD`. ویرایش بعد از انتشار یک قاعدهٔ محصولی است، نه اجازه: پیام `posted load commercial terms are immutable…` در allowlist محصولی است و `422 DOMAIN_RULE_VIOLATION` می‌دهد. انتشار بدون KYC تأییدشده `422 DOMAIN_RULE_VIOLATION` است. بار پنهان از دید کاربر و بار ناموجود هر دو `404 LOAD_NOT_FOUND` با بدنهٔ یکسان می‌دهند.
+
+## خطاها
+
+همه خطاها یک شکل دارند:
+
+```json
+{ "statusCode": 422, "code": "VALIDATION_FAILED", "message": "...", "requestId": "uuid" }
+```
+
+`x-request-id` هم در هدر پاسخ قرار می‌گیرد. نگاشت:
+
+| SQLSTATE | HTTP | `code` |
+| --- | --- | --- |
+| `23514`, `23502`, `22P02` | 422 | `VALIDATION_FAILED` |
+| `42501` (پیام allowlist محصولی) | 422 | `DOMAIN_RULE_VIOLATION` |
+| `42501` (سایر؛ RLS و triggerها) | 403 | `FORBIDDEN` |
+| `P0004` | 409 | `IMMUTABLE_RECORD` |
+| `23505`, `23503`, `23001` | 409 | `CONFLICT` |
+| `PGRST116` | 404 | `NOT_FOUND` |
+| سایر | 500 | `INTERNAL_ERROR` |
+
+برای 500 فقط پیام ثابت برمی‌گردد؛ `message`، `details` و `hint` درایور عمومی منتشر نمی‌شود. تنها استثنا پیام‌های محصولی فهرست‌شده در `src/errors/database-error.ts` هستند (قوانین تطبیق خودرو/یدک‌کش و هویت تأییدکننده).
+
+## تست
+
+```bash
+npm run test --workspace @tld/api    # node:test + supertest روی نمونه واقعی Nest
+```
+
+تست‌ها برنامه را با `Test.createTestingModule` می‌سازند، پیشوند `/api` را اعمال می‌کنند و درخواست HTTP واقعی می‌فرستند؛ کلاینت Supabase با یک نمونه جعلی جایگزین می‌شود، پس هیچ اتصال شبکه‌ای لازم نیست. هیچ توکن، کلید یا رمز واقعی در تست‌ها به کار نمی‌رود.
+
+## ساختار
+
+- `src/main.ts` بوت‌استرپ، اعتبارسنجی پیکربندی و خواندن پورت/پیشوند
+- `src/app.module.ts` ریشه ماژول با `@nestjs/config`، فکتوری کلاینت Supabase و فیلتر سراسری خطا
+- `src/health.controller.ts` و `src/contracts.controller.ts`
+- `src/supabase/` پیکربندی و فکتوری کلاینت
+- `src/auth/` گارد Bearer، تایپ کاربر و دکوراتورهای `CurrentUser` و `AuthenticatedSupabaseClient`
+- `src/me/me.controller.ts` endpoint کاربر جاری
+- `src/errors/` نگاشت خطای دیتابیس و فیلتر سراسری
+- `tsconfig.json` برای type-check و `tsconfig.build.json` برای خروجی build
+- `dist/` خروجی build (در Git نیست)
+
+## پیشنهادها (Offers)
+
+مسیر عمر پیشنهاد روی دیتابیس قفل‌شده Migration #18 کار می‌کند و هیچ قاعده‌ای را در لایه API بازنویسی نمی‌کند.
+
+| متد | مسیر | کار | اختیار |
+| --- | --- | --- | --- |
+| `POST` | `/api/loads/:loadId/offers` | ثبت پیشنهاد راننده | گارد #8 و RLS `offers`؛ `driver_id` از توکن |
+| `GET` | `/api/offers/mine` | پیشنهادهای خود راننده | RLS `offers` |
+| `GET` | `/api/loads/:loadId/offers` | پیشنهادهای یک بار | RLS؛ مالک بار همه را می‌بیند |
+| `POST` | `/api/offers/:id/withdraw` | پس‌گرفتن پیشنهاد | گارد وضعیت #8 |
+| `POST` | `/api/offers/:id/reject` | رد پیشنهاد توسط صاحب بار | گارد وضعیت #8 |
+| `POST` | `/api/offers/:id/accept` | پذیرش اتمیک | RPC `public.tld_accept_offer(uuid)` |
+
+پذیرش یک فراخوانی دیتابیس است: قفل ردیف پیشنهاد و بار، بررسی مجدد تطبیق، رد پیشنهادهای دیگر، ساخت سفر و اسکرو `pending` در یک تراکنش. API هیچ نوشتنی روی `trips`، `escrows` یا دفتر مالی انجام نمی‌دهد و نام‌های داخلی اجاره‌نامه (`tld_internal`) در آن ظاهر نمی‌شوند؛ `offers.schema.spec.ts` همین را بررسی می‌کند.
+
+نگاشت خطای افزوده:
+
+| خطا | پاسخ |
+| --- | --- |
+| `23505` روی `offers_one_active_per_load_driver` | `409 DUPLICATE_LIVE_OFFER` |
+| `23514` با پیام `offer_not_acceptable` | `409 OFFER_NOT_ACCEPTABLE` (متن محصولی حفظ می‌شود) |
+| `42501` با دلیل تطبیق از فهرست صریح `MATCHING_REASON_CODES` (خودرو تأییدنشده، ظرفیت ناکافی/نامعلوم، نوع بدنه، یخچال، پلاک غیرمجاز یا بدون «ع»، تریلر جاافتاده/نامعتبر) | `422 DOMAIN_RULE_VIOLATION` |
+| `42501` با قاعدهٔ محصولی غیرتطبیقی (مالکیت، چرخهٔ عمر، KYC) | `422 DOMAIN_RULE_VIOLATION` |
+| `42501` دسترسی واقعی (RLS، permission denied) | `403 FORBIDDEN` با پیام ثابت |
+| `42501` ناشناخته، یا پیام با پیشوند تطبیق و دلیلی که در فهرست نیست | `500 INTERNAL_ERROR` سانیتایزشده با `requestId` |
+
+فهرست تطبیق بسته است: پیشوند تنها وقتی `422` می‌گیرد که دلیل بعد از آن دقیقاً در `MATCHING_REASON_CODES` باشد؛ هیچ wildcard و هیچ نگاشت کلی از `42501` به `422` وجود ندارد.
+
+### مبلغ پیشنهاد
+
+`amount` با همان helper مشترک مسیر loads تجزیه می‌شود: `moneyFromJSON` از `@tld/contracts`. قالب canonical است — بدون `trim` و بدون صفر ابتدایی — و سقف، بازهٔ `bigint` دیتابیس است، نه یک عدد محلی. سپس قاعدهٔ اختصاصی offer (`amount > 0`) روی نتیجه اعمال می‌شود. `0`، `"0"`، `"001"`، `" 12"`، `"12 "`، عدد منفی، اعشاری، نماد علمی و `bigint max + 1` **پیش از هر فراخوانی دیتابیس** `422` می‌شوند؛ این همان قاعده‌ای است که `offers_amount_strictly_positive` در Migration #19 نگه می‌دارد.
+
+### رد پیشنهاد: KEPT
+
+endpoint «رد» نگه داشته شد، چون دیتابیس خودش آن را مجاز و کنترل‌شده می‌داند. قاعدهٔ دیتابیس (Migration #8، `tld_offers_guard_write`):
+
+- «`offer lifecycle timestamps are system-managed`» — هر نوشتن مستقیم `closed_at`/`accepted_at` با `42501` رد می‌شود؛
+- در گذار `pending → rejected` خود trigger مقدار `closed_at = now()` را می‌گذارد.
+
+بنابراین API فقط `offer_status` را می‌نویسد و `closed_at` را هرگز نمی‌فرستد؛ نسخهٔ قبلی همین endpoint (و `withdraw`) با فرستادن `closed_at` همیشه `42501` می‌گرفت. مالکیت با `offers_update_shipper_load` و KYC تأییدشده با همان trigger اعمال می‌شود؛ تست‌های `offers.schema.spec.ts` این سه حالت را روی PGlite ثابت می‌کنند.
+
+## ساختار افزوده
+
+- `src/offers/offers.contract.ts` ستون‌های `offers` و شکل پاسخ‌ها
+- `src/offers/offers.validation.ts` اعتبارسنجی بدنه و شناسه‌ها
+- `src/offers/offers.controller.ts` شش مسیر بالا
+- `src/offers/offers.spec.ts` و `src/offers/offers.schema.spec.ts`
+
+## سفرها و مدارک (`/api/trips`)
+
+پیشرفت سفر و فرادادهٔ مدارک روی Migration #20. هیچ Migration، policy، grant یا enum در این فاز تغییر نکرده است و هیچ قاعده‌ای در JS بازنویسی نشده: RLS ردیف را انتخاب می‌کند و دیتابیس دربارهٔ «اجازه دارد یا نه» تصمیم می‌گیرد.
+
+| متد | مسیر | کار | پاسخ موفق | اختیار |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/trips?status=&limit=&offset=` | سفرهای قابل‌مشاهدهٔ کاربر | `200 { items, limit, offset, hasMore }` | RLS `trips` |
+| `GET` | `/api/trips/:id` | یک سفر | `200 TripDTO` | RLS `trips` |
+| `GET` | `/api/trips/:id/documents` | فرادادهٔ مدارک یک سفر | `200 { items, limit, offset, hasMore }` | RLS `trips` + `shipment_documents` |
+| `POST` | `/api/trips/:id/documents` | ثبت فرادادهٔ یک مدرک | `201 DocumentDTO` | RLS `shipment_documents` و گاردهای #15/#16/#20 |
+| `POST` | `/api/trips/:id/depart` | شروع حرکت (`scheduled → en_route`) | `200 TripDTO` | گارد `trips`؛ فقط رانندهٔ همان سفر |
+
+`POST /api/trips/:id/depart` بدنه ندارد: بدنهٔ غایب یا `{}` پذیرفته می‌شود و هر فیلدی `422 READ_ONLY_FIELD`. تنها نوشتن، `trip_status = 'en_route'` است؛ `en_route_at` را دیتابیس مهر می‌زند. اگر نبود tare یا بارنامه مانع حرکت باشد، پاسخ `409` با کد اختصاصی است (جدول پایین)، نه یک `403` عمومی.
+
+`POST /api/trips/:id/documents` فقط **فراداده** می‌گیرد: `documentType`, `storageKey`, `contentSha256`, `mimeType` و — فقط روی دو نوع باسکول — `weightKg`، و روی `consignment_note` سه فیلد بارنامه. هیچ بایت فایل، هیچ PDF و هیچ مسیر فایلی روی سرور خوانده یا نوشته نمی‌شود؛ `storageKey` تنها یک ارجاع متنی است و API به فایل‌سیستم دسترسی ندارد. `content_sha256` یک attestation از سمت کلاینت است (۶۴ کاراکتر هگز کوچک) و دیتابیس هرگز ادعای بررسی محتوا نمی‌کند.
+
+`weightKg` با همان helper مشترک پول تجزیه می‌شود (`moneyFromJSON` از `@tld/contracts`) و به‌صورت رشتهٔ canonical به `bigint` می‌رسد: صفر، منفی، اعشاری، نماد علمی، صفر ابتدایی و سرریز `bigint` پیش از هر فراخوانی دیتابیس `422` می‌شوند.
+
+صفحه‌بندی مانند Phase 3-B است: `limit` پیش‌فرض ۲۰ و سقف ۵۰ (بزرگ‌تر به ۵۰ محدود می‌شود)، `offset` نامنفی و هر مقدار نامعتبر `422` پیش از دیتابیس. ترتیب: سفرها `created_at DESC, id DESC` و مدارک `recorded_at DESC, id DESC` (جدول `shipment_documents` ستون `created_at` ندارد).
+
+سفر پنهان از دید کاربر و سفر ناموجود هر دو `404 TRIP_NOT_FOUND` با **بدنهٔ یکسان** می‌دهند، در هر چهار مسیر (خواندن سفر، فهرست مدارک، ثبت مدرک، حرکت)؛ پیش از `UPDATE` یک `SELECT` محدود روی `id` همین را قطعی می‌کند، پس سفر پنهان هرگز update نمی‌شود.
+
+### `storageKey`
+
+الگوی مسیر در API اعمال می‌شود، نه در دیتابیس:
+
+```
+^[A-Za-z0-9][A-Za-z0-9._/-]*$     و بدون هیچ «..»
+```
+
+دلیل: کاتالوگ اندازه‌گیری‌شدهٔ #20 برای `storage_key` فقط غیرخالی بودن را می‌پذیرد (`shipment_documents_storage_key_check` و `..._nonblank`)؛ probe روی PGlite با نقش رانندهٔ همان سفر نشان داد `a/../b`، `a b` و `/abs/path` **پذیرفته** می‌شوند و تنها رشتهٔ خالی رد می‌شود. چون تغییر policy/مigration در این فاز ممنوع است، این قاعده در لایهٔ ورودی اعمال می‌شود و به‌عنوان بدهی مستند ثبت شده است؛ اگر روزی policy اضافه شود، این نگهبان می‌تواند حذف شود.
+
+### allowlist دقیق خطاها
+
+نگاشت در `src/trips/trips.errors.ts` است. مقایسه name→name است: یا پیامی که guard با `RAISE EXCEPTION` فرستاده، یا نام constraint داخل جملهٔ ثابت PostgreSQL (`new row for relation "..." violates check constraint "..."`). هیچ wildcard، هیچ prefix آزاد و هیچ fallback کلی از `42501` به `403`/`422` وجود ندارد.
+
+| نام دقیق (پیام guard یا نام constraint) | HTTP | `code` |
+| --- | --- | --- |
+| `document_witness_content_sha256_required` | 422 | `DOCUMENT_WITNESS_REQUIRED` |
+| `document_witness_mime_type_required` | 422 | `DOCUMENT_WITNESS_REQUIRED` |
+| `shipment_documents_content_sha256_format` | 422 | `INVALID_CONTENT_SHA256` |
+| `shipment_documents_mime_type_format` | 422 | `INVALID_MIME_TYPE` |
+| `shipment_documents_storage_key_check` | 422 | `INVALID_STORAGE_KEY` |
+| `shipment_documents_storage_key_nonblank` | 422 | `INVALID_STORAGE_KEY` |
+| `shipment_documents_required_consignment_fields` | 422 | `INVALID_CONSIGNMENT_NOTE` |
+| `shipment_documents_consignment_number_not_empty` | 422 | `INVALID_CONSIGNMENT_NOTE` |
+| `shipment_documents_consignment_metadata_only` | 422 | `INVALID_CONSIGNMENT_NOTE` |
+| `shipment_documents_weighbridge_weight` | 422 | `INVALID_WEIGHT` |
+| `shipment_documents_weight_on_tickets_only` | 422 | `INVALID_WEIGHT` |
+| `shipment_documents_weight_positive` | 422 | `INVALID_WEIGHT` |
+| `trips_tare_weight_positive` | 422 | `INVALID_WEIGHT` |
+| `trips_laden_weight_positive` | 422 | `INVALID_WEIGHT` |
+| `tare_ticket_required_before_loading_photo` | 422 | `DOCUMENT_ORDER_VIOLATION` |
+| `tare_ticket_required_before_laden_ticket` | 422 | `DOCUMENT_ORDER_VIOLATION` |
+| `laden_weight_must_exceed_tare_weight` | 422 | `WEIGHT_ORDER_VIOLATION` |
+| `tare_ticket_required_before_departure` | 409 | `TRIP_NOT_READY_NO_TARE` |
+| `consignment_note_required_before_departure` | 409 | `TRIP_NOT_READY_NO_CONSIGNMENT` |
+| `shipment_document_immutable` | 409 | `DOCUMENT_IMMUTABLE` |
+| `trips_timeline_order` | 422 | `TIMELINE_ORDER` |
+| `trips_scheduled_timestamp_order` | 422 | `TIMELINE_ORDER` |
+| `trips_en_route_timestamp_consistency` | 422 | `TIMELINE_ORDER` |
+| `trip lifecycle timestamps are system-managed` | 422 | `READ_ONLY_FIELD` |
+| `trip writes are not allowed for this role` | 403 | `FORBIDDEN` |
+| `staff may only cancel or mark trips disputed in this phase` | 403 | `FORBIDDEN` |
+| `drivers may start, arrive, cancel before pickup, or dispute an active trip` | 403 | `FORBIDDEN` |
+| `shippers may cancel before pickup or dispute an active trip` | 403 | `FORBIDDEN` |
+| `trip identity, parties and schedule are immutable in client context` | 403 | `FORBIDDEN` |
+| `trip metadata is backend-controlled` | 403 | `FORBIDDEN` |
+| `trip completion is backend-controlled until proof-of-delivery exists` | 403 | `FORBIDDEN` |
+| `trips are created only by the backend after offer acceptance` | 403 | `FORBIDDEN` |
+| `shipment_document recorded_by must be the acting user` | 403 | `FORBIDDEN` |
+
+سه پیام `trip writes are not allowed for this role`، `staff may only cancel or mark trips disputed in this phase` و `trip lifecycle timestamps are system-managed` در `KNOWN_PRODUCT_MESSAGES` فیلتر عمومی هم اضافه شده‌اند، تا اگر روزی از مسیری بیرون از این ماژول به آن فیلتر برسند «رد شناخته‌شده» باشند و نه `500`. برای پاسخ‌های همین مسیرها، همان‌طور که جدول بالا می‌گوید، نگاشت این ماژول مرجع است و `403`/`422 READ_ONLY_FIELD` می‌دهد.
+
+پس از این فهرست: `42501` با متن RLS یا `permission denied` → `403 FORBIDDEN`؛ `23505`/`23503`/`23001` → `409 CONFLICT`؛ هر چیز دیگر — پیام با suffix اضافی، حروف بزرگ/کوچک متفاوت، نام constraint خارج از فهرست، `42501` بدون پیام شناخته‌شده — `500 INTERNAL_ERROR` سانیتایزشده با `requestId`، بدون هیچ متنی از درایور.
+
+## ساختار افزوده (سفرها و مدارک)
+
+- `src/trips/trips.contract.ts` فهرست ستون‌ها و شکل پاسخ‌ها (`TripDTO`، `DocumentDTO`)
+- `src/trips/trips.validation.ts` اعتبارسنجی بدنه، شناسه و صفحه‌بندی
+- `src/trips/trips.service.ts` کوئری‌ها و نقشهٔ ۴۰۴ یکسان
+- `src/trips/trips.errors.ts` allowlist دقیق خطاها
+- `src/trips/trips.controller.ts` پنج مسیر بالا
+- `src/trips/trips.spec.ts`، `trips.validation.spec.ts`، `trips.controller.spec.ts`، `trips.schema.spec.ts`
+
+## تحویل و داوری (`/api/trips/:id/...`)
+
+چهار مسیر روی Migration #21:
+
+| مسیر | بدنه | پاسخ |
+| --- | --- | --- |
+| `POST /api/trips/:id/delivery-confirmation` | `{ contentHash, documentHash, decision, notes? }` | ۲۰۱ `ConfirmationDTO` |
+| `POST /api/trips/:id/complete` | هیچ (بدنهٔ غیرخالی → ۴۲۲) | ۲۰۰ وضعیت تحویل |
+| `POST /api/trips/:id/arbitration` | `{ decision, rationale }` | ۲۰۱ `RulingDTO` |
+| `GET /api/trips/:id/delivery` | — | ۲۰۰ `DeliveryStatusDTO` |
+
+- `decision` در تأییدیه فقط `accepted` یا `rejected` است؛ `contentHash` و `documentHash` هش SHA-256 با ۶۴ کاراکتر hex کوچک‌اند.
+- `decision` در داوری دقیقاً برچسب‌های `arbitration_rulings_ruling_check` است: `release_approved`، `release_denied`، `kept_in_dispute`.
+- شناسه‌ها و تصمیم‌ها همه از توکن خوانده می‌شوند؛ هیچ `driverId`/`ruledBy`/`confirmedBy` از بدنه پذیرفته نمی‌شود (فیلد ناشناخته → ۴۰۰).
+- `complete` تنها مسیر رسیدن به `completed`/`disputed` از API است: تابع `public.tld_trip_complete` راننده، گیت‌ها و قاعدهٔ وزن را در دیتابیس بررسی می‌کند؛ این لایه هیچ قاعده‌ای را در TypeScript تکرار نمی‌کند.
+- کدهای ۴۰۹: `DELIVERY_PHOTO_REQUIRED_BEFORE_COMPLETION`، `DELIVERY_CONFIRMATION_REQUIRED_BEFORE_COMPLETION`، `LADEN_TICKET_REQUIRED_BEFORE_COMPLETION`، `INVALID_TRANSITION`، `WEIGHT_NOT_WRITABLE`، `ARBITRATION_MFA_REQUIRED`. کد ۴۰۳: `TRIP_WRITE_FORBIDDEN`.
+- `notes` اعتبارسنجی می‌شود (حداکثر ۱۰۰۰ کاراکتر) اما ذخیره نمی‌شود: جدول `electronic_confirmations` ستون `notes` ندارد و Migration #21 ستونی اضافه نمی‌کند.
+- `release_approved` همیشه ۴۰۹ می‌دهد: `arbitration_rulings` برای این برچسب `mfa_verified = true` می‌خواهد و این API هیچ عامل دوم تأییدشده‌ای ندارد. فقط متن دقیق همین قید (`new row for relation "arbitration_rulings" violates check constraint "arbitration_rulings_release_requires_mfa"`) به `ARBITRATION_MFA_REQUIRED` نگاشت می‌شود؛ هر متن دیگری، از جمله نسخهٔ ناقص یا با پسوند اضافه، `DELIVERY_RULE_VIOLATED` می‌گیرد.
+- `GET delivery` آخرین تأییدیه و آخرین ruling را برمی‌گرداند و برای هر دو `null` ممکن است.
+- بدهی مستندات: `platform_fee_bps` و `tax_bps` امروز فقط دادهٔ `platform_config` هستند و هیچ محاسبه‌ای آن‌ها را نمی‌خواند؛ هر escrow باید نرخ خودش را در لحظهٔ قفل روی خودش snap کند و آن کار در Migration #22 انجام می‌شود.
+
+## ساختار افزوده (تحویل)
+
+- `src/delivery/delivery.contract.ts` شکل پاسخ‌ها و نگاشت ستون‌ها به camelCase
+- `src/delivery/delivery.validation.ts` allowlist دقیق بدنه‌ها، هش ۶۴ کاراکتری و uuid
+- `src/delivery/delivery.service.ts` چهار کوئری؛ `complete` فقط `rpc('tld_trip_complete')`
+- `src/delivery/delivery.errors.ts` نگاشت ۲۳۵۱۴/۴۲۵۰۱/۲۳۵۰۳ به ۴۰۹/۴۰۳/۴۰۴
+- `src/delivery/delivery.controller.ts` چهار مسیر بالا
+- `src/delivery/delivery.spec.ts` ۵۶ تست (اعتبارسنجی، نگاشت خطا، سرویس، مسیرها)
+
+## پرداخت و تسویه (`/api/payments`, `/api/escrows`)
+
+| مسیر | بدنه | پاسخ |
+| --- | --- | --- |
+| `POST /api/payments/webhook` | بدنهٔ JSON دقیقاً همان‌طور که رسیده (بدون احراز هویت کاربر) | ۲۰۰ `{ received: true, duplicate, escrow_status?, steps? }` |
+| `GET /api/escrows/:tripId` | — (Bearer لازم) | ۲۰۰ `EscrowDTO` |
+
+`EscrowDTO` دقیقاً چهارده فیلد دارد: `escrow_id`، `trip_id`، `escrow_status`، `gross_amount_irr`، `platform_fee_bps`، `tax_bps`، `platform_fee_irr`، `tax_on_fee_irr`، `net_driver_amount_irr`، `funded_at`، `locked_at`، `released_at`، `refunded_at`، `disputed_at`. همهٔ مبالغ ریالی رشتهٔ دهدهی متعارف‌اند (`moneyToJSON`)، هرگز عدد.
+
+- ترتیب وب‌هوک قرارداد است: `INTEGRATIONS_MODE` (هر مقدار جز `sandbox` → ۵۰۱ `INTEGRATIONS_MODE_NOT_SANDBOX`، پیش از هر کوئری)، سپس اعتبارسنجی بدنه (۴۲۲)، سپس هدرها (۴۰۰)، سپس دیتابیس.
+- `X-PSP-Timestamp` ثانیهٔ epoch است؛ `X-PSP-Signature` هش SHA-256 با ۶۴ کاراکتر hex است و پیشوند `sha256=` پذیرفته و حذف می‌شود. امضا روی `timestamp.body` است، پس همان بایت‌های دریافتی بدون بازسریال‌سازی به `p_raw_body` می‌روند.
+- سرویس وب‌هوک با کلید anon و بدون هدر `Authorization` اجرا می‌شود؛ `tld_psp_event_record` تنها تابعی است که `EXECUTE` عمومی دارد و کل تصمیم را خودش می‌گیرد.
+- نگاشت خطا دقیق است (بدون `includes`، بدون پیشوند): هر متن ناشناخته ۵۰۰ پاک‌سازی‌شده است و `42501` ناشناخته ۴۰۳.
+
+| پیام دیتابیس | وضعیت | کد |
+| --- | --- | --- |
+| `psp webhook secret is not configured` | 503 | `PSP_WEBHOOK_NOT_CONFIGURED` |
+| `psp webhook signature verification failed` | 400 | `SIGNATURE_INVALID` |
+| `psp webhook signature timestamp outside the allowed window` | 400 | `SIGNATURE_TIMESTAMP_INVALID` |
+| `psp event payload is invalid` | 422 | `PSP_EVENT_PAYLOAD_INVALID` |
+| `psp event target was not found` | 404 | `PSP_EVENT_TARGET_NOT_FOUND` |
+| `escrow amount does not match the trip gross amount` | 422 | `ESCROW_AMOUNT_MISMATCH` |
+| `illegal escrow transition` | 409 | `ESCROW_STATE_CONFLICT` |
+| `platform config row is missing` | 503 | `PLATFORM_CONFIG_MISSING` |
+| `split settlement is not supported yet` | 409 | `SPLIT_SETTLEMENT_UNSUPPORTED` |
+| `resolving a disputed escrow requires an arbitrator ruling and verified MFA` | 409 | `ARBITRATION_RULING_REQUIRED` |
+
+## ساختار افزوده (پرداخت)
+
+- `src/payments/payments.contract.ts` شکل دو پاسخ، فهرست ستون‌های escrow و نگاشت به رشتهٔ متعارف
+- `src/payments/payments.validation.ts` اعتبارسنجی بدون کوئری: مود، بدنه، هدرها، uuid
+- `src/payments/payments.errors.ts` allowlist دقیق پیام‌ها و نگاشت ۴۲۵۰۱ به ۴۰۳
+- `src/payments/payments.service.ts` یک `rpc` و یک `select` (بدون `*`)
+- `src/payments/payments.controller.ts` دو مسیر بالا
+- `src/payments/psp-client.factory.ts` کلاینت anon بدون نشست برای وب‌هوک
+- `src/payments/payments.module.ts` ثبت ماژول در `AppModule`
+- چهار فایل تست: `payments.validation.spec.ts`، `payments.spec.ts`، `payments.schema.spec.ts`، `escrows.spec.ts`
+
+بدهی‌های باقی‌مانده:
+
+- DB-test glob future-proofing before migration #30
+- REAL LOCAL-SUPABASE JWT PATH: NOT VERIFIED
+
+## مسیرهای کارکنان (فاز ۴-الف)
+
+| متد و مسیر | خروجی |
+| --- | --- |
+| `GET /api/staff/kyc` | صف احراز هویت |
+| `GET /api/staff/kyc/:id` | یک پرونده احراز هویت |
+| `PATCH /api/staff/kyc/:id` | ثبت تصمیم `approved` یا `rejected` |
+| `GET /api/staff/fleet` | خودروها و تریلی‌ها |
+| `GET /api/staff/fleet/:type/:id` | یک خودرو یا تریلی |
+| `PATCH /api/staff/fleet/:type/:id` | ثبت تصمیم `approved` یا `needs_changes` |
+| `GET /api/staff/reviews` | تاریخچه تصمیم‌ها |
+
+هر مسیر با همان توکن کاربر اجرا می‌شود؛ نقش از `public.users` خوانده می‌شود و نه
+از claim توکن. تنها نقش‌های مجاز `super_admin` و `ops_admin` با وضعیت `active` هستند.
+جدول `staff_review_events` فقط از طریق توابع `tld_kyc_review` و `tld_fleet_review`
+نوشته می‌شود و برای مشتری فقط خواندنی است.
+
+## Platform config (Migration #24)
+
+Three routes, all behind the Supabase auth guard, all served by
+`apps/api/src/config/`:
+
+- `GET /api/staff/config` → `tld_platform_config_get()`
+- `GET /api/staff/config/history?limit&cursor` → `platform_config_history`
+- `POST /api/staff/config` → `tld_platform_config_set(...)` with a 409
+  `PLATFORM_CONFIG_STALE` when the caller's `expectedUpdatedAt` is out of date
+
+There is no role guard in JavaScript. The two SECURITY DEFINER functions read the
+caller's own role row and are the only authority; `authenticated` has no
+privilege on `public.platform_config`. `expectedUpdatedAt` is passed to the RPC
+byte-identical — never through a `Date`, which would drop the microseconds.
+
+Error mapping: the exact-message allowlist in `config/config.errors.ts` first,
+then the shared `mapDatabaseError` for every other SQLSTATE, so an unnamed
+insufficient-privilege error is the same 403 `FORBIDDEN` as everywhere else and
+anything unrecognised stays a sanitised 500.
+
+## Disputes (Migration #25)
+
+Six routes under `/api/staff/disputes`, all behind the Supabase auth guard and
+served by `apps/api/src/disputes/`:
+
+| Method | Path | Database call |
+|---|---|---|
+| GET | `/api/staff/disputes?status&limit&cursor` | `tld_dispute_list(...)` |
+| GET | `/api/staff/disputes/:tripId` | `tld_dispute_detail(...)` |
+| GET | `/api/staff/disputes/:tripId/ledger` | `tld_dispute_ledger(...)` |
+| GET | `/api/staff/disputes/:tripId/rulings` | `tld_dispute_rulings(...)` |
+| POST | `/api/staff/disputes/:tripId/mfa-challenge` | `tld_mfa_challenge_issue(...)` |
+| POST | `/api/staff/disputes/:tripId/ruling` | `tld_dispute_rule(...)` |
+
+A ruling settles money **only** through `tld_dispute_rule`, after consuming a
+bound, unexpired, single-use MFA challenge (`public.mfa_challenges`). The
+function locks the escrow `FOR UPDATE`, re-derives the canonical content hash
+from actor, dispute, outcome, escrow and gross amount, consumes the challenge,
+writes the ruling with `mfa_verified = true`, then calls the frozen settlement
+function so the ledger posts against the escrow snapshot and never against the
+current `platform_config`. A direct `INSERT` into `arbitration_rulings` of a
+settling ruling is refused by the `BEFORE INSERT` guard. No OTP, secret or
+factor material is stored: the database enforces binding, expiry and one-time
+consumption, and the upstream factor check (Supabase Auth AAL) remains a
+recorded debt.
+
+Error mapping, in order: the exact-message allowlist of
+`disputes/disputes.errors.ts` first, then the shared `mapDatabaseError` for
+every other SQLSTATE. No SQLSTATE is interpreted inside the module.
+
+| Database message | Status | Code |
+|---|---|---|
+| ruling reason is required | 422 | `DISPUTE_REASON_REQUIRED` |
+| ruling outcome is invalid | 422 | `DISPUTE_OUTCOME_INVALID` |
+| ruling expected escrow status is required | 422 | `DISPUTE_EXPECTED_STATUS_REQUIRED` |
+| mfa challenge outcome is invalid | 422 | `DISPUTE_CHALLENGE_OUTCOME_INVALID` |
+| mfa challenge content hash is invalid | 422 | `DISPUTE_CONTENT_HASH_INVALID` |
+| mfa challenge ttl is out of range | 422 | `DISPUTE_TTL_INVALID` |
+| split settlement is not supported yet | 422 | `DISPUTE_SPLIT_UNSUPPORTED` |
+| trip is not in a disputed escrow state | 409 | `DISPUTE_NOT_DISPUTED` |
+| escrow row is missing | 503 | `DISPUTE_ESCROW_MISSING` |
+| dispute status filter is invalid | 422 | `DISPUTE_STATUS_INVALID` |
+| dispute list limit is out of range | 422 | `DISPUTE_LIMIT_INVALID` |
+| dispute read authority is required | 403 | `DISPUTE_READ_FORBIDDEN` |
+| arbitration rulings are append-only | 500 | `INTERNAL_ERROR` (sanitised) |
+| mfa challenges are append-only | 500 | `INTERNAL_ERROR` (sanitised) |
+
+`contentHash`, `expectedEscrowStatus`, `disputedAt`, `ruledAt` and `nextCursor`
+are forwarded byte-identical; none of them passes through a `Date`.

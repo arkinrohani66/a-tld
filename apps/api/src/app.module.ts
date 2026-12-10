@@ -1,0 +1,57 @@
+import 'reflect-metadata';
+
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
+
+import { ContractsController } from './contracts.controller.js';
+import { DeliveryController } from './delivery/delivery.controller.js';
+import { DatabaseExceptionFilter } from './errors/database-exception.filter.js';
+import { HealthController } from './health.controller.js';
+import { LoadsController } from './loads/loads.controller.js';
+import { MeController } from './me/me.controller.js';
+import { OffersController } from './offers/offers.controller.js';
+import { PaymentsModule } from './payments/payments.module.js';
+import { PlatformConfigModule } from './config/config.module.js';
+import { DisputesModule } from './disputes/disputes.module.js';
+import { StaffModule } from './staff/staff.controller.js';
+import { TripsController } from './trips/trips.controller.js';
+import { SupabaseAuthGuard } from './auth/supabase-auth.guard.js';
+import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+    }),
+    PaymentsModule,
+    StaffModule,
+    PlatformConfigModule,
+    DisputesModule,
+  ],
+  controllers: [
+    HealthController,
+    ContractsController,
+    MeController,
+    LoadsController,
+    OffersController,
+    TripsController,
+    DeliveryController,
+  ],
+  providers: [
+    {
+      // Read lazily: the API validates its Supabase settings at startup, not
+      // while a module is being constructed, so tests can build the module with
+      // no environment at all.
+      provide: SupabaseClientFactory,
+      useFactory: () => new SupabaseClientFactory(process.env),
+    },
+    SupabaseAuthGuard,
+    {
+      provide: APP_FILTER,
+      useClass: DatabaseExceptionFilter,
+    },
+  ],
+})
+export class AppModule {}
