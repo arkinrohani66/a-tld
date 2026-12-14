@@ -14,6 +14,7 @@ import { OffersController } from './offers/offers.controller.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PlatformConfigModule } from './config/config.module.js';
 import { DisputesModule } from './disputes/disputes.module.js';
+import { FinanceModule } from './finance/finance.module.js';
 import { StaffModule } from './staff/staff.controller.js';
 import { TripsController } from './trips/trips.controller.js';
 import { SupabaseAuthGuard } from './auth/supabase-auth.guard.js';
@@ -29,6 +30,7 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
     StaffModule,
     PlatformConfigModule,
     DisputesModule,
+    FinanceModule,
   ],
   controllers: [
     HealthController,

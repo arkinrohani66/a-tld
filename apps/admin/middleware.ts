@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { SESSION_COOKIE } from './lib/staff-api';
 
-const PROTECTED = ['/kyc', '/fleet', '/reviews', '/config', '/disputes'];
+const PROTECTED = ['/kyc', '/fleet', '/reviews', '/config', '/disputes', '/finance'];
 
 /**
  * A protected page is never rendered without the session cookie, so an
@@ -25,5 +25,12 @@ export function middleware(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  matcher: ['/kyc/:path*', '/fleet/:path*', '/reviews/:path*', '/config/:path*', '/disputes/:path*'],
+  matcher: [
+    '/kyc/:path*',
+    '/fleet/:path*',
+    '/reviews/:path*',
+    '/config/:path*',
+    '/disputes/:path*',
+    '/finance/:path*',
+  ],
 };

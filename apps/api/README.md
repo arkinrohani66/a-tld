@@ -409,3 +409,39 @@ every other SQLSTATE. No SQLSTATE is interpreted inside the module.
 
 `contentHash`, `expectedEscrowStatus`, `disputedAt`, `ruledAt` and `nextCursor`
 are forwarded byte-identical; none of them passes through a `Date`.
+
+## Finance (Migration #26)
+
+Three read routes under `/api/finance`, behind the Supabase auth guard and served
+by `apps/api/src/finance/`:
+
+| Method | Path | Database call |
+|---|---|---|
+| GET | `/api/finance/summary` | `tld_finance_summary()` |
+| GET | `/api/finance/escrows?status&limit&cursor` | `tld_finance_escrow_page(p_status, p_limit, p_cursor)` |
+| GET | `/api/finance/escrows/:escrowId/ledger` | `tld_finance_ledger(p_escrow_id)` |
+
+There is no role guard in JavaScript. The gate is
+`tld_finance_require_reader()` in the database: it raises 42501 unless the caller
+is a signed-in, active `super_admin` or `finance_admin`, and every payload
+function is `SECURITY INVOKER`, so the RLS policies of Migrations #11 and #12
+still pick the rows. The three reads are STABLE and take the caller's own token;
+there is no service-role client in this module on purpose.
+
+Query parsing happens before the call: an unknown `status`, a `limit` outside
+1..100, a cursor that is not `created_at|id`, or an `escrowId` that is not a uuid
+is a 400 `FINANCE_QUERY_INVALID` and never reaches the database.
+
+Amounts are strings end to end (`grossAmountIrr`, `platformFeeIrr`,
+`totalDebitIrr`, ...). An `int8` sum above 2^53 loses precision as a JSON number,
+and a finance figure must be exact. A payload that does not match the contract is
+a 500 `INTERNAL_ERROR` from `finance.contract.ts`, not a half-rendered table.
+
+| Database message | Status | Code |
+|---|---|---|
+| `finance ...` with 42501 (the gate) | 403 | `FINANCE_FORBIDDEN` |
+| 22023 (invalid status filter or cursor) | 400 | `FINANCE_QUERY_INVALID` |
+| `escrow row is missing` (P0002) | 404 | `FINANCE_ESCROW_NOT_FOUND` |
+
+Everything else falls through to the shared `mapDatabaseError`, so a dropped
+grant or a missing policy stays a sanitised 500 instead of a misleading 400.
