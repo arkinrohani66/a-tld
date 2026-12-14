@@ -31,7 +31,7 @@ export default function LoginPage() {
           ورود به پنل
         </button>
       </form>
-      <p style={{ marginTop: 16, fontSize: 13, color: '#7a8291' }}>
+      <p style={{ marginTop: 16, fontSize: 13, color: '#4b5563' }}>
         ورود با رمز یا کد یک‌بارمصرف در نسخه بعدی اضافه می‌شود. <Link href="/contracts">وضعیت قراردادها</Link>
       </p>
     </main>
