@@ -6,7 +6,8 @@ import { loadSupabaseConfig, type SupabaseEnv } from './supabase-config.js';
 /**
  * Creates Supabase clients. The platform never uses the service-role key here:
  * every client carries the caller's own bearer token, so every query runs under
- * that user's RLS.
+ * that user's RLS. (The one service-role client lives in `service-role.factory.ts`
+ * and is used only by the outbox worker.)
  */
 @Injectable()
 export class SupabaseClientFactory {
