@@ -316,6 +316,7 @@ test('phase documentation is real content, not placeholders', () => {
     'docs/product/scope.md',
     'docs/product/domain-glossary.md',
     'docs/security/security-baseline.md',
+    'docs/security/known-limitations.md',
     'docs/ops/phase-roadmap.md',
     'README.md',
     'packages/contracts/README.md',
@@ -594,4 +595,39 @@ test('.env.example keeps the 12 documented names and the 4000 API port', () => {
     names.includes('API_PREFIX') && names.includes('API_PORT'),
     '.env.example must keep the API port and prefix names',
   );
+});
+
+test('the closed ruling gaps stay recorded with the migration that closed them', () => {
+  const document = readText('docs/security/known-limitations.md');
+  for (const needle of [
+    'tld_escrow_assert_invariants',
+    'tld_trip_weight_review',
+    '20261214120000_dispute_assurance_hardening.sql',
+    '## بسته‌شده',
+    'assured_aal',
+    'supabase/tests/28_migration_28_dispute_assurance_hardening.test.ts',
+  ]) {
+    assert.ok(document.includes(needle), `known-limitations.md must document ${needle}`);
+  }
+
+  // Both gaps were closed by #28; a reopened one has to be written as open
+  // again, not dropped from the record.
+  assert.ok(document.includes('## باز'), 'the document must keep an explicit open section');
+
+  // The temporary tracking markers are gone: the code now points at the closing
+  // migration instead, and a stale TODO(security) would send the next reader to
+  // a gap that no longer exists.
+  for (const [file, needles] of [
+    ['apps/api/src/payments/payments.service.ts', ['tld_escrow_assert_invariants', '#28']],
+    ['apps/api/src/delivery/delivery.service.ts', ['tld_trip_weight_review', '#28']],
+  ] as Array<[string, string[]]>) {
+    const source = readText(file);
+    assert.ok(
+      !source.includes('TODO(security)'),
+      `${file} must not keep a TODO(security) for a gap #28 closed`,
+    );
+    for (const needle of needles) {
+      assert.ok(source.includes(needle), `${file} must reference ${needle}`);
+    }
+  }
 });

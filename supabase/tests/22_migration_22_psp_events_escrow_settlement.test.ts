@@ -323,11 +323,23 @@ async function ruling(
   value: 'release_approved' | 'release_denied' | 'kept_in_dispute',
   mfaVerified = true,
 ): Promise<void> {
-  await db.query(
+  const rows = await queryRows<{ id: string }>(
+    db,
     `INSERT INTO public.arbitration_rulings (trip_id, ruling, ruled_by, mfa_verified, reason)
-     VALUES ($1, $2, $3, $4, 'seed ruling')`,
+     VALUES ($1, $2, $3, $4, 'seed ruling') RETURNING id`,
     [tripId, value, ARBITRATOR, mfaVerified],
   );
+  if (mfaVerified && value !== 'kept_in_dispute') {
+    // #27: a ruling that settles names the consumed challenge whose token
+    // proved aal2 for it; `tld_dispute_rule` is the only writer of this shape.
+    await db.query(
+      `INSERT INTO public.mfa_challenges
+         (actor_id, trip_id, intended_outcome, content_hash, expires_at, consumed_at,
+          consumed_by_ruling_id, assured_aal)
+       VALUES ($1, $2, $3, repeat('a', 64), now() + interval '5 minutes', now(), $4, 'aal2')`,
+      [ARBITRATOR, tripId, value, rows[0]!.id],
+    );
+  }
 }
 
 function escrowStatus(tripId: string): Promise<string> {
