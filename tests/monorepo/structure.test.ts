@@ -51,6 +51,12 @@ test('core directories and readme files exist', () => {
     'apps/admin/README.md',
     'apps/mobile',
     'apps/mobile/README.md',
+    'apps/mobile/package.json',
+    'apps/mobile/tsconfig.json',
+    'apps/admin-mobile',
+    'apps/admin-mobile/README.md',
+    'apps/admin-mobile/package.json',
+    'apps/admin-mobile/tsconfig.json',
     'packages',
     'packages/contracts',
     'packages/contracts/src/index.ts',
@@ -98,6 +104,8 @@ test('root package.json describes the expected workspace', () => {
   assert.ok(workspaces.includes('packages/*'), 'workspaces must include packages/*');
   assert.ok(workspaces.includes('apps/api'), 'workspaces must include apps/api');
   assert.ok(workspaces.includes('apps/admin'), 'workspaces must include apps/admin');
+  assert.ok(workspaces.includes('apps/mobile'), 'workspaces must include apps/mobile');
+  assert.ok(workspaces.includes('apps/admin-mobile'), 'workspaces must include apps/admin-mobile');
 
   assert.match(manifest.packageManager ?? '', /^npm@\d+\.\d+\.\d+$/, 'packageManager must pin npm');
   assert.match(manifest.engines?.node ?? '', /^>=24\.0\.0 <25\.0\.0$/);
@@ -316,6 +324,7 @@ test('phase documentation is real content, not placeholders', () => {
     'docs/product/scope.md',
     'docs/product/domain-glossary.md',
     'docs/security/security-baseline.md',
+    'docs/security/known-limitations.md',
     'docs/ops/phase-roadmap.md',
     'README.md',
     'packages/contracts/README.md',
@@ -356,6 +365,8 @@ const exactVersionPattern = /^\d+\.\d+\.\d+$/u;
 const applicationManifests = [
   { path: 'apps/api/package.json', name: '@tld/api' },
   { path: 'apps/admin/package.json', name: '@tld/admin' },
+  { path: 'apps/mobile/package.json', name: '@tld/mobile' },
+  { path: 'apps/admin-mobile/package.json', name: '@tld/admin-mobile' },
 ] as const;
 
 function listApplicationFiles(relativeDirectory: string): string[] {
@@ -430,6 +441,7 @@ test('root scripts build, lint and test both applications in dependency order', 
     'build:admin',
     'lint:api',
     'lint:admin',
+    'lint:mobile',
     'test:api',
     'test:admin',
   ]) {
@@ -443,8 +455,8 @@ test('root scripts build, lint and test both applications in dependency order', 
   );
   assert.match(
     scripts.lint ?? '',
-    /npm run lint:api[\s\S]*npm run lint:admin/u,
-    'lint must typecheck the API and the admin panel',
+    /npm run lint:api[\s\S]*npm run lint:admin[\s\S]*npm run lint:mobile/u,
+    'lint must typecheck the API, the admin panel and the mobile apps',
   );
   assert.match(
     scripts.test ?? '',
@@ -558,7 +570,7 @@ test('applications hold no env files, secrets or committed build output', () => 
     /DATABASE_URL\s*=\s*postgres(ql)?:\/\/\S+:\S+@/u,
   ];
 
-  for (const directory of ['apps/api', 'apps/admin']) {
+  for (const directory of ['apps/api', 'apps/admin', 'apps/mobile', 'apps/admin-mobile']) {
     for (const file of listApplicationFiles(directory)) {
       const baseName = file.slice(file.lastIndexOf('/') + 1);
 
@@ -594,4 +606,39 @@ test('.env.example keeps the 12 documented names and the 4000 API port', () => {
     names.includes('API_PREFIX') && names.includes('API_PORT'),
     '.env.example must keep the API port and prefix names',
   );
+});
+
+test('the closed ruling gaps stay recorded with the migration that closed them', () => {
+  const document = readText('docs/security/known-limitations.md');
+  for (const needle of [
+    'tld_escrow_assert_invariants',
+    'tld_trip_weight_review',
+    '20261214120000_dispute_assurance_hardening.sql',
+    '## بسته‌شده',
+    'assured_aal',
+    'supabase/tests/28_migration_28_dispute_assurance_hardening.test.ts',
+  ]) {
+    assert.ok(document.includes(needle), `known-limitations.md must document ${needle}`);
+  }
+
+  // Both gaps were closed by #28; a reopened one has to be written as open
+  // again, not dropped from the record.
+  assert.ok(document.includes('## باز'), 'the document must keep an explicit open section');
+
+  // The temporary tracking markers are gone: the code now points at the closing
+  // migration instead, and a stale TODO(security) would send the next reader to
+  // a gap that no longer exists.
+  for (const [file, needles] of [
+    ['apps/api/src/payments/payments.service.ts', ['tld_escrow_assert_invariants', '#28']],
+    ['apps/api/src/delivery/delivery.service.ts', ['tld_trip_weight_review', '#28']],
+  ] as Array<[string, string[]]>) {
+    const source = readText(file);
+    assert.ok(
+      !source.includes('TODO(security)'),
+      `${file} must not keep a TODO(security) for a gap #28 closed`,
+    );
+    for (const needle of needles) {
+      assert.ok(source.includes(needle), `${file} must reference ${needle}`);
+    }
+  }
 });

@@ -20,6 +20,9 @@ import { mapPspDatabaseError } from './payments.errors.js';
  * user token here and never re-checks a rule the database already enforces.
  * The escrow read runs as the caller, so row-level security decides what exists
  * and a trip that is not visible answers exactly like a trip that is absent.
+ * A settlement that leaves a dispute needs a ruling bound to a consumed `aal2`
+ * challenge (migration #28, `tld_escrow_assert_invariants`); the webhook path
+ * itself is gated in `tld_psp_event_record` (migration #27).
  */
 
 export interface PspEventInput {

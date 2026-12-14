@@ -26,7 +26,9 @@ import type { CreateConfirmationPayload, CreateRulingPayload } from './delivery.
  * exists. Completion runs through `public.tld_trip_complete`, which is the only
  * path to `completed` or `disputed` from this API; the function itself checks
  * the driver, the gates and the weight rule, so this layer never re-implements
- * one in TypeScript.
+ * one in TypeScript. The weight review refuses to arbitrate a discrepancy on a
+ * ruling that is not bound to a consumed `aal2` challenge (migration #28,
+ * `tld_trip_weight_review`).
  */
 
 const TRIP_NOT_FOUND_BODY = {

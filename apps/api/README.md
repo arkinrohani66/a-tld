@@ -30,6 +30,17 @@ npm run start --workspace @tld/api   # node dist/main.js
 - `GET /api/health` → `{ "status": "ok", "service": "tld-api", "phase": "0-B" }`
 - `GET /api/contracts` → `packageName`، `version` و `apiContractVersion` که مستقیماً از `@tld/contracts` خوانده می‌شوند
 - `GET /api/me` → پروفایل کاربر جاری
+- `GET /api/auth/otp` → شرح جریان ورود پیامکی
+- `POST /api/auth/otp/send` → ارسال کد پیامکی
+- `POST /api/auth/otp/verify` → تبادل کد با توکن نشست
+
+### ورود پیامکی (`/api/auth/otp`)
+
+دو مسیر `send` و `verify` بی‌احراز هویت‌اند و با کلاینت anon اجرا می‌شوند (`SupabaseClientFactory.createAnon`): Supabase Auth خودش کد را می‌سازد و می‌فرستد و این سرویس فقط درخواست را پاس می‌دهد.
+
+`send` با `{"phone": "+989121234567"}` → `{"sent": true}`. شماره باید E.164 باشد؛ غیر از آن `422 OTP_PHONE_INVALID`. کد یکبارمصرف است و ارسال دوباره محدودیت نرخ دارد.
+
+`verify` با `{"phone": "...", "token": "123456"}` → در موفقیت `{accessToken, refreshToken, expiresAt, userId, phone}`. کد باید شش رقم باشد؛ غیر از آن `422 OTP_CODE_MALFORMED`. کد غلط یا منقضی `401 OTP_INVALID` است، محدودیت نرخ `429 OTP_RATE_LIMITED`، و هر خطای دیگر ارسال پیامک `502 OTP_SEND_FAILED` — در هر دو مسیر، متن خطای واقعی Supabase به تماس‌گیرنده نمی‌رسد و هیچ پاسخی تفاوتِ شمارهٔ دارای حساب و شمارهٔ بدون حساب را لو نمی‌دهد.
 
 ### `GET /api/me`
 
@@ -409,3 +420,72 @@ every other SQLSTATE. No SQLSTATE is interpreted inside the module.
 
 `contentHash`, `expectedEscrowStatus`, `disputedAt`, `ruledAt` and `nextCursor`
 are forwarded byte-identical; none of them passes through a `Date`.
+
+## Finance (Migration #26)
+
+Three read routes under `/api/finance`, behind the Supabase auth guard and served
+by `apps/api/src/finance/`:
+
+| Method | Path | Database call |
+|---|---|---|
+| GET | `/api/finance/summary` | `tld_finance_summary()` |
+| GET | `/api/finance/escrows?status&limit&cursor` | `tld_finance_escrow_page(p_status, p_limit, p_cursor)` |
+| GET | `/api/finance/escrows/:escrowId/ledger` | `tld_finance_ledger(p_escrow_id)` |
+
+There is no role guard in JavaScript. The gate is
+`tld_finance_require_reader()` in the database: it raises 42501 unless the caller
+is a signed-in, active `super_admin` or `finance_admin`, and every payload
+function is `SECURITY INVOKER`, so the RLS policies of Migrations #11 and #12
+still pick the rows. The three reads are STABLE and take the caller's own token;
+there is no service-role client in this module on purpose.
+
+Query parsing happens before the call: an unknown `status`, a `limit` outside
+1..100, a cursor that is not `created_at|id`, or an `escrowId` that is not a uuid
+is a 400 `FINANCE_QUERY_INVALID` and never reaches the database.
+
+Amounts are strings end to end (`grossAmountIrr`, `platformFeeIrr`,
+`totalDebitIrr`, ...). An `int8` sum above 2^53 loses precision as a JSON number,
+and a finance figure must be exact. A payload that does not match the contract is
+a 500 `INTERNAL_ERROR` from `finance.contract.ts`, not a half-rendered table.
+
+| Database message | Status | Code |
+|---|---|---|
+| `finance ...` with 42501 (the gate) | 403 | `FINANCE_FORBIDDEN` |
+| 22023 (invalid status filter or cursor) | 400 | `FINANCE_QUERY_INVALID` |
+| `escrow row is missing` (P0002) | 404 | `FINANCE_ESCROW_NOT_FOUND` |
+
+Everything else falls through to the shared `mapDatabaseError`, so a dropped
+grant or a missing policy stays a sanitised 500 instead of a misleading 400.
+
+## Notifications (Migration #30)
+
+`apps/api/src/notifications/` serves the signed-in user's own feed (global prefix `/api`):
+
+| Method | Path | Database call |
+|---|---|---|
+| GET | `/api/me/notifications?limit` | `notifications` select, newest first |
+| GET | `/api/me/notifications/:id` | `notifications` select by id |
+| PATCH | `/api/me/notifications/:id/read` | `notifications` update `read_at` |
+
+No role guard in JavaScript and no service-role client: the guard proves the
+token and the request runs as the caller, so the RLS policy
+`notifications_own_select` (`user_id = auth.uid()`) is the only authority on
+which rows come back. A row that is not the caller's answers 404 `notification
+is not in your feed`, never 403 — a foreign id must not be distinguishable from
+a missing one. `PATCH` may set only `read_at`: the `BEFORE UPDATE` trigger
+`tld_notifications_guard_columns` raises 42501 for any other column, so `kind`,
+`body`, `user_id` and `created_at` stay frozen even for their owner.
+
+`limit` defaults to 20 and must be 1..100. A bad `limit` or an `id` that is not a
+uuid is a 422 `NOTIFICATION_LIMIT_INVALID` / `NOTIFICATION_ID_INVALID` before any
+database call. Everything else goes through the shared `mapDatabaseError`; the
+column guard's 42501 is not on that allowlist, so it surfaces as a sanitised 500
+— this API never writes another column, and the guard exists for direct
+PostgREST callers.
+
+The outbox is not reachable from this module: `public.notification_outbox` has no
+grant and no policy for `authenticated`, and only the four `SECURITY DEFINER`
+functions `tld_outbox_enqueue`, `tld_outbox_claim`, `tld_outbox_mark_sent` and
+`tld_outbox_mark_failed` touch it. `idempotency_key` makes a repeated enqueue a
+no-op and `claim` takes rows with `SKIP LOCKED`. No worker ships in this phase;
+the queue stays empty until whoever runs those functions fills it.

@@ -17,5 +17,12 @@
 - `TRUNCATE` of a header table referenced by a foreign key is refused by PostgreSQL with `0A000` before any `BEFORE TRUNCATE` trigger runs; assert `42501` on the referencing table, and `0A000` then `42501` on the referenced one with `CASCADE`.
 - Before finishing, stop the servers and background commands you started; long-lived work goes in a job or the preview.
 - Migration-count guards in suites must assert `available.length >= N` and pin the migration's index, never `== N`: an `== N` guard makes every future migration break an older suite (suite 18's A1 pinned `== 18` and failed when #19 landed; fixed to `>= 18` with index 17 still pinned).
+- Committed migrations are hash-frozen: the suites pin sha256 for `#1`–`#N` and fail with `<file> must be unchanged` on any edit, comments included. Never annotate a committed migration; put a `TODO(security)` at the TypeScript call site and the reasoning in `docs/security/known-limitations.md`.
 - Git push over https fails with "could not read Username" because `GITHUB_TOKEN` is empt
 - Before calling UI work done, render it in the browser at 390px and 1280px and check overflow, clipped text, overlap and contrast.
+
+## Security decisions
+- The AAL2 second-factor gate follows the trust boundary, not one entry point: migration #27 (`public.tld_psp_event_record`) gates the PSP webhook, and migration #28 extends the same requirement to the two backend-only settlement paths — `tld_escrow_assert_invariants` (#22) and `tld_trip_weight_review` (#20). A ruling settles only when the challenge it consumed carries `assured_aal = 'aal2'`; a pre-gate ruling is treated like "no ruling yet" and fails closed with no money moved. Both earlier doors are recorded as closed in `docs/security/known-limitations.md`, and `tests/monorepo/structure.test.ts` pins those entries and the explicit open section.
+- `arbitration_rulings_release_requires_mfa` forces `mfa_verified = true` for every `release_approved` ruling, so the boolean discriminates nothing on its own — the consumed `aal2` challenge link is the only evidence. Never widen a gate back to reading `mfa_verified` alone.
+- `assured_aal` comes from the token's `aal` claim, so it is only as trustworthy as the database's trust in the token; that is a stated limitation, not an oversight.
+- Changing the gate is a new additive migration with its own suite. Committed migrations are hash-frozen, so a gate is never annotated or re-scoped in place.

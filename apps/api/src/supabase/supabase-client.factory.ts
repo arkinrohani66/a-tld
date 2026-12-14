@@ -31,4 +31,21 @@ export class SupabaseClientFactory {
       db: { schema: 'public' },
     });
   }
+
+  /**
+   * A client for the unauthenticated entry points (OTP send and verify): the
+   * anon key identifies the platform, and no caller token exists yet.
+   */
+  createAnon(): SupabaseClient {
+    const config = loadSupabaseConfig(this.env);
+
+    return createClient(config.url, config.anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+      db: { schema: 'public' },
+    });
+  }
 }

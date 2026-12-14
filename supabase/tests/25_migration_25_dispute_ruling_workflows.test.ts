@@ -18,7 +18,7 @@ import {
   createDatabase,
   listMigrations,
   queryRows,
-} from './helpers/pglite.ts';
+} from './helpers/pglite.js';
 
 const M22 = '20261210180000_psp_events_escrow_settlement.sql';
 const M23 = '20261211100000_staff_review_workflows.sql';
@@ -152,8 +152,8 @@ async function issueChallenge(sc: Scenario, userId: string, outcome = 'release_a
   const outcomeValue = await asUser(userId, async () => {
     return column(`select (public.tld_mfa_challenge_issue('${sc.trip}','${outcome}','${hash}',300)).id`);
   }, true);
-  assert.equal(outcomeValue.ok, true, `challenge issue failed: ${outcomeValue.ok ? '' : outcomeValue.message}`);
-  if (!outcomeValue.ok) throw new Error(outcomeValue.message);
+  if (!outcomeValue.ok) throw new Error(`challenge issue failed: ${outcomeValue.message}`);
+  assert.equal(outcomeValue.ok, true);
   return String(outcomeValue.value);
 }
 
@@ -728,7 +728,7 @@ test('G1: the dispute list shows an open dispute to an arbitrator and finance_ad
   for (const userId of [ARB, FIN, SUPER]) {
     const out = await asUser(userId, () => rows(`select public.tld_dispute_list('open', 25, null) as payload`));
     assert.equal(out.ok, true, out.ok ? '' : out.message);
-    const payload = (out as { ok: true; value: Array<{ payload: { items: Array<{ tripId: string }> } }> }).value[0]!.payload;
+    const payload = (out as { ok: true; value: Array<{ payload: { items: Array<{ trip_id: string }> } }> }).value[0]!.payload;
     assert.ok(payload.items.some((item) => item.trip_id === sc.trip), `trip visible to ${userId}`);
   }
 });

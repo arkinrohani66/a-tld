@@ -3,8 +3,8 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { SESSION_COOKIE } from '../../lib/staff-api';
-import { requestChallenge, submitRuling } from '../../lib/disputes';
+import { SESSION_COOKIE } from '../../../lib/staff-api';
+import { requestChallenge, submitRuling } from '../../../lib/disputes';
 
 /**
  * The two steps of a ruling, server-side. The hidden fields the page carries

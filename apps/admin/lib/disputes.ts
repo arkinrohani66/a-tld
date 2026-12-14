@@ -110,8 +110,7 @@ export const RULING_LABELS: Record<string, string> = {
 /** The one failure an operator can act on: reload, never retry blindly. */
 export function disputeFailureMessage(error: unknown): string {
   const code = (error as { code?: string } | null)?.code;
-  const status = (error as { status?: number } | null)?.status;
-  if (code === 'DISPUTE_STALE' || status === 409 || code === 'DISPUTE_NOT_DISPUTED') {
+  if (code === 'DISPUTE_STALE' || code === 'DISPUTE_NOT_DISPUTED') {
     return 'این پرونده تغییر کرده است. صفحه را دوباره بارگذاری کنید.';
   }
   if (code === 'DISPUTE_CHALLENGE_EXPIRED') {
