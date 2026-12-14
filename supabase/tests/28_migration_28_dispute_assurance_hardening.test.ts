@@ -258,8 +258,10 @@ test('A1: #28 is the last migration, builds on #27 without rewriting it, and is 
   assert.ok(available.length >= 27, `expected at least 27 migration files, found ${available.length}`);
   // Pinned by index, not by count: a `== N` guard here would break the moment a
   // migration lands (see CONVENTIONS.md).
-  assert.equal(available.indexOf(M28), available.length - 1, '#28 must be the last migration applied');
-  assert.equal(available.indexOf(M27), available.length - 2, '#28 must come directly after #27');
+  // #29/#30 land on top of #28, so the pair's order is pinned, not "newest
+  // file": a last-file guard fails the moment a migration lands (CONVENTIONS.md).
+  assert.equal(available.indexOf(M28), available.indexOf(M27) + 1, '#28 must come directly after #27');
+  assert.ok(available.indexOf(M26) < available.indexOf(M27), '#26 must come before #27 in the set');
   assert.ok(available.includes(M26), '#26 must still be part of the set #28 is applied on top of');
   assert.equal(sha256OfMigration(M25), FROZEN_25_SHA256, '#25 must stay byte-identical');
   assert.equal(sha256OfMigration(M27), FROZEN_27_SHA256, '#27 must stay byte-identical');
