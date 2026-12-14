@@ -2,9 +2,9 @@
 
 Monorepo پلتفرم حمل‌ونقل جاده‌ای بار سنگین TLD برای ایران.
 
-**وضعیت: فاز ۲-A.** TLD یک پلتفرم حمل‌ونقل جاده‌ای بار سنگین برای ایران است. زیربنای بک‌اند پیاده‌شده شامل `@tld/contracts` و دوازده Migration دیتابیس (هویت، KYC، ناوگان، بار، پیشنهاد، سفر، Escrow و دفتر کل) است. API و پنل مدیریت هنوز اسکلت اجرایی دارند و به قابلیت‌های محصولی وصل نشده‌اند.
+**وضعیت: فاز ۴-C بسته شده.** TLD یک پلتفرم حمل‌ونقل جاده‌ای بار سنگین برای ایران است. پایگاه داده ۲۸ Migration دارد (#1–#28): هویت، KYC، ناوگان، بار، پیشنهاد، سفر، Escrow، دفتر کل، مدارک سفر، تسویه PSP، بازبینی کارکنان، تنظیمات پلتفرم، دادرسی اختلاف و لایه خواندن مالی. API (auth، loads، offers، trips، payments، delivery، staff، config، disputes، finance) و پنل مدیریت (kyc، fleet، reviews، config، disputes، finance، contracts) به همین قابلیت‌ها وصل شده‌اند.
 
-**گام بعدی:** Migration #13 برای تطبیق بار، مدارک حمل و دروازه‌های آزادسازی — محدوده قفل‌شده در `docs/database/migration-13-scope.md`.
+**باز مانده:** جدول audit و اتصال OTP به سرویس پیامک (فاز ۳)، اعلان و الگوی Outbox (فاز ۹)، اپ Android (فاز ۱۲)، آزمون E2E و محیط‌های staging/production (فاز ۱۳). ردیابی زنده موقعیت و نقش «شرکت صاحب بار» خارج از دامنه MVP هستند (`docs/product/scope.md`). **گام بعدی:** اعلان و Outbox — نگاه کنید به `docs/ops/phase-roadmap.md`.
 
 ## پیش‌نیازها
 
@@ -16,12 +16,12 @@ Monorepo پلتفرم حمل‌ونقل جاده‌ای بار سنگین TLD ب
 
 ```
 apps/
-  api/       بک‌اند NestJS — اسکلت اجرایی (health و contracts)
-  admin/     پنل مدیریت Next.js — اسکلت اجرایی (App Router)
+  api/       بک‌اند NestJS — health، contracts و ماژول‌های auth/loads/offers/trips/payments/delivery/staff/config/disputes/finance
+  admin/     پنل مدیریت Next.js (App Router) — kyc، fleet، reviews، config، disputes، finance، contracts
   mobile/    اپ Android با Kotlin و Jetpack Compose (هنوز نصب نشده)
 packages/
   contracts/ @tld/contracts — قراردادهای مشترک TypeScript (ESM + CJS + d.ts)
-supabase/    PostgreSQL، Auth، دوازده Migration، تست PGlite و seed
+supabase/    PostgreSQL، Auth، ۲۸ Migration (#1–#28)، تست PGlite و seed
 docs/        معماری، ADRها، دامنه، امنیت، نقشه راه
 tests/       تست‌های ساختاری Monorepo
 ```
@@ -44,9 +44,9 @@ npm run dev --workspace @tld/admin   # پنل روی http://localhost:3001
 
 - `GET /api/health` → `{ "status": "ok", "service": "tld-api", "phase": "0-B" }`
 - `GET /api/contracts` → مقادیر `@tld/contracts`
-- پنل: `/`، `/contracts` و `/api/health`
+- پنل: `/`، `/login`، `/contracts`، `/kyc`، `/fleet`، `/reviews`، `/config`، `/disputes`، `/finance` و `/api/health`
 
-هیچ کدام از این سرویس‌ها به دیتابیس، Supabase یا سرویس بیرونی وصل نمی‌شوند.
+هیچ کدام از این سرویس‌ها مستقیماً به دیتابیس یا Supabase وصل نمی‌شوند؛ پنل از طریق مسیرهای `app/api/*` و API صحبت می‌کند.
 
 ## اسکریپت‌ها
 
@@ -80,8 +80,11 @@ npm run dev --workspace @tld/admin   # پنل روی http://localhost:3001
 - `docs/product/scope.md` — دامنه و نقش‌ها
 - `docs/database/migration-13-scope.md` — محدوده قفل‌شده Migration #13
 - `docs/database/migration-18-scope.md` — Migration #18 و طراحی اجاره‌نامه پذیرش پیشنهاد
+- `docs/database/migration-25-scope.md` — محدوده Migration #25 (دادرسی اختلاف و چالش MFA)
+- `docs/database/mvp-freeze.md` — پایگاه داده منجمدشده MVP
 - `docs/product/domain-glossary.md` — واژه‌نامه سه‌زبانه
 - `docs/security/security-baseline.md` — خط پایه امنیتی
+- `docs/security/known-limitations.md` — محدودیت‌های امنیتی شناخته‌شده و وضعیت بسته/باز آن‌ها
 - `docs/ops/phase-roadmap.md` — نقشه راه فازها
 - `supabase/migrations/README.md` — شرح Migrationهای دیتابیس
 - `docs/decisions/` — ADRهای معماری

@@ -5,6 +5,15 @@ migrations are the source of truth, and `supabase/tests/13`, `14`, `16` and `17`
 pin their SHA-256 hashes. No file in `supabase/migrations/` may be edited after
 this point; every later change is a new, additive migration.
 
+This record covers #1–#17 and stays as it was frozen. Additive migrations
+#18–#28 have landed since without editing any file below: #18–#19 accept-offer,
+#20 departure document witness, #21 delivery weight lock, #22 PSP events and
+escrow settlement, #23 staff review workflows, #24 platform config rate
+history, #25 dispute ruling MFA challenges, #26 finance read layer, #27 AAL2
+gate on the PSP path, #28 AAL2 gate on the backend settlement paths. For the
+current state see `docs/ops/phase-roadmap.md`; the list below is the #1–#17
+freeze record, not the whole database.
+
 ## Migrations
 
 Seventeen files, applied in filename order, each re-appliable (a second run is a
