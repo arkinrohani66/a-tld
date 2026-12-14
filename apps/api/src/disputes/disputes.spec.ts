@@ -218,7 +218,8 @@ describe('disputes message mapping', () => {
       const exception = toHttpException(message);
       assert.equal(exception.getStatus(), expected.status);
       assert.equal(thrown(exception).code, expected.code);
-      if (expected.status === 500) {
+      assert.equal(thrown(exception).message, expected.bodyMessage);
+      if (expected.code === 'INTERNAL_ERROR') {
         assert.equal(thrown(exception).message, 'Internal server error');
       } else {
         assert.equal(thrown(exception).message, message);

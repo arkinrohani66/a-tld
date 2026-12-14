@@ -42,3 +42,51 @@ history. It is gated to `super_admin` and `finance_admin` in the page and in the
 middleware, and admitted by `STAFF_SESSION_ROLES` in the session route. The
 hidden `expectedUpdatedAt` field carries the API's string unchanged; the change
 form never posts `carrierShareBps`, which the panel shows read-only.
+
+## Disputes queue and ruling (4-C)
+
+- `/disputes` — the queue: open disputes, then settled ones, with the escrow and
+  trip status, the disputed amounts and the cursor for the next page.
+- `/disputes/[tripId]` — the detail: escrow snapshot, the ledger lines, the
+  ruling history and, for the ruling roles, the challenge-then-rule form.
+
+Read is gated to `super_admin`, `dispute_arbitrator` and `finance_admin`;
+ruling to `super_admin` and `dispute_arbitrator` (`DISPUTE_READ_ROLES` /
+`DISPUTE_RULE_ROLES` in `lib/disputes.ts`). That gate is a rendering
+convenience only: every RPC re-reads the caller's own role row and is the real
+authority, so a hidden button is not a permission. Every call goes through
+`staffRequest` in `lib/staff-api.ts`, which forwards the session cookie as a
+bearer token through the API proxy.
+
+The ruling form asks the API for a challenge bound to the trip, the intended
+outcome and the content hash, then posts the ruling with the challenge id. The
+outcome is applied by `tld_dispute_rule` alone; the panel never writes an escrow
+status.
+
+`contentHash`, `expectedEscrowStatus`, `disputedAt`, `ruledAt` and `nextCursor`
+travel as the opaque strings the API returned and are never parsed into a
+`Date`: a `Date` truncates microseconds, and a re-serialised cursor silently
+skips rows. `contentHash` and `expectedEscrowStatus` are carried in hidden
+inputs of the ruling form, unparsed, so the value the operator was shown is the
+value the API is given.
+
+## Finance (5-F)
+
+- `/finance` — the dashboard: total escrowed, platform fee, the amount held in
+  disputes, the ledger balance, a per-status breakdown, and the escrow list with
+  a status filter and cursor paging.
+- `/finance/[escrowId]` — one escrow: its snapshot (gross, fee, driver share),
+  its transactions, its ledger lines with account and entry-type labels, and the
+  per-escrow debit/credit totals.
+
+Read is gated to `super_admin` and `finance_admin` (`FINANCE_READ_ROLES` in
+`lib/finance.ts`), again as a rendering convenience only: the database gate
+`tld_finance_require_reader()` (Migration #26) re-reads the caller's role row and
+answers 403 `FINANCE_FORBIDDEN` for everyone else. A hidden card is not a
+permission.
+
+Amounts never become numbers in the panel: `formatIrr` groups the digits of the
+string the API returned and appends «ریال». Timestamps travel as the opaque
+strings the API returned and are only formatted by `faDate`, never parsed and
+re-serialised — a `Date` truncates microseconds, and a re-serialised cursor
+silently skips rows.
