@@ -445,3 +445,36 @@ a 500 `INTERNAL_ERROR` from `finance.contract.ts`, not a half-rendered table.
 
 Everything else falls through to the shared `mapDatabaseError`, so a dropped
 grant or a missing policy stays a sanitised 500 instead of a misleading 400.
+
+## Notifications (Migration #30)
+
+`apps/api/src/notifications/` serves the signed-in user's own feed (global prefix `/api`):
+
+| Method | Path | Database call |
+|---|---|---|
+| GET | `/api/me/notifications?limit` | `notifications` select, newest first |
+| GET | `/api/me/notifications/:id` | `notifications` select by id |
+| PATCH | `/api/me/notifications/:id/read` | `notifications` update `read_at` |
+
+No role guard in JavaScript and no service-role client: the guard proves the
+token and the request runs as the caller, so the RLS policy
+`notifications_own_select` (`user_id = auth.uid()`) is the only authority on
+which rows come back. A row that is not the caller's answers 404 `notification
+is not in your feed`, never 403 — a foreign id must not be distinguishable from
+a missing one. `PATCH` may set only `read_at`: the `BEFORE UPDATE` trigger
+`tld_notifications_guard_columns` raises 42501 for any other column, so `kind`,
+`body`, `user_id` and `created_at` stay frozen even for their owner.
+
+`limit` defaults to 20 and must be 1..100. A bad `limit` or an `id` that is not a
+uuid is a 422 `NOTIFICATION_LIMIT_INVALID` / `NOTIFICATION_ID_INVALID` before any
+database call. Everything else goes through the shared `mapDatabaseError`; the
+column guard's 42501 is not on that allowlist, so it surfaces as a sanitised 500
+— this API never writes another column, and the guard exists for direct
+PostgREST callers.
+
+The outbox is not reachable from this module: `public.notification_outbox` has no
+grant and no policy for `authenticated`, and only the four `SECURITY DEFINER`
+functions `tld_outbox_enqueue`, `tld_outbox_claim`, `tld_outbox_mark_sent` and
+`tld_outbox_mark_failed` touch it. `idempotency_key` makes a repeated enqueue a
+no-op and `claim` takes rows with `SKIP LOCKED`. No worker ships in this phase;
+the queue stays empty until whoever runs those functions fills it.
