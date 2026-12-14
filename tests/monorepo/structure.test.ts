@@ -51,6 +51,12 @@ test('core directories and readme files exist', () => {
     'apps/admin/README.md',
     'apps/mobile',
     'apps/mobile/README.md',
+    'apps/mobile/package.json',
+    'apps/mobile/tsconfig.json',
+    'apps/admin-mobile',
+    'apps/admin-mobile/README.md',
+    'apps/admin-mobile/package.json',
+    'apps/admin-mobile/tsconfig.json',
     'packages',
     'packages/contracts',
     'packages/contracts/src/index.ts',
@@ -98,6 +104,8 @@ test('root package.json describes the expected workspace', () => {
   assert.ok(workspaces.includes('packages/*'), 'workspaces must include packages/*');
   assert.ok(workspaces.includes('apps/api'), 'workspaces must include apps/api');
   assert.ok(workspaces.includes('apps/admin'), 'workspaces must include apps/admin');
+  assert.ok(workspaces.includes('apps/mobile'), 'workspaces must include apps/mobile');
+  assert.ok(workspaces.includes('apps/admin-mobile'), 'workspaces must include apps/admin-mobile');
 
   assert.match(manifest.packageManager ?? '', /^npm@\d+\.\d+\.\d+$/, 'packageManager must pin npm');
   assert.match(manifest.engines?.node ?? '', /^>=24\.0\.0 <25\.0\.0$/);
@@ -357,6 +365,8 @@ const exactVersionPattern = /^\d+\.\d+\.\d+$/u;
 const applicationManifests = [
   { path: 'apps/api/package.json', name: '@tld/api' },
   { path: 'apps/admin/package.json', name: '@tld/admin' },
+  { path: 'apps/mobile/package.json', name: '@tld/mobile' },
+  { path: 'apps/admin-mobile/package.json', name: '@tld/admin-mobile' },
 ] as const;
 
 function listApplicationFiles(relativeDirectory: string): string[] {
@@ -431,6 +441,7 @@ test('root scripts build, lint and test both applications in dependency order', 
     'build:admin',
     'lint:api',
     'lint:admin',
+    'lint:mobile',
     'test:api',
     'test:admin',
   ]) {
@@ -444,8 +455,8 @@ test('root scripts build, lint and test both applications in dependency order', 
   );
   assert.match(
     scripts.lint ?? '',
-    /npm run lint:api[\s\S]*npm run lint:admin/u,
-    'lint must typecheck the API and the admin panel',
+    /npm run lint:api[\s\S]*npm run lint:admin[\s\S]*npm run lint:mobile/u,
+    'lint must typecheck the API, the admin panel and the mobile apps',
   );
   assert.match(
     scripts.test ?? '',
@@ -559,7 +570,7 @@ test('applications hold no env files, secrets or committed build output', () => 
     /DATABASE_URL\s*=\s*postgres(ql)?:\/\/\S+:\S+@/u,
   ];
 
-  for (const directory of ['apps/api', 'apps/admin']) {
+  for (const directory of ['apps/api', 'apps/admin', 'apps/mobile', 'apps/admin-mobile']) {
     for (const file of listApplicationFiles(directory)) {
       const baseName = file.slice(file.lastIndexOf('/') + 1);
 
