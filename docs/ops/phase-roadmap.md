@@ -16,7 +16,7 @@
 | ۹ | اختلاف، اعلان و Outbox | اختلاف/داوری، اعلان، الگوی Outbox | دادرسی بسته (#25، #27، #28)؛ اعلان و Outbox باز |
 | ۱۰ | API | تکمیل endpointهای NestJS و مستندات API | بسته برای ماژول‌های موجود (auth، loads، offers، trips، payments، delivery، staff، config، disputes، finance) |
 | ۱۱ | پنل ادمین | پنل Next.js برای نقش‌های مدیریتی | بسته (kyc، fleet، reviews، config، disputes، finance، contracts) |
-| ۱۲ | اپ Android | اپ Kotlin/Compose برای راننده و صاحب بار | شروع نشده |
+| ۱۲ | اپ موبایل | اپ Expo/React Native برای راننده و صاحب بار، و اپ کارکنان admin-mobile | زیرساخت بسته؛ UI باز |
 | ۱۳ | تست E2E، staging و production | تست سرتاسری، محیط staging، انتشار production | شروع نشده |
 
 **وضعیت فعلی:** پایگاه داده ۲۸ Migration دارد (#1–#28) و فازهای ۰ تا ۸ به‌همراه دادرسی اختلاف در فاز ۹ بسته شده‌اند. آخرین کار بسته‌شده فاز ۴-C (صف و رأی دادرسی در پنل ادمین) و گیت تأیید دومرحله‌ای روی مسیرهای تسویه (#27 و #28) است.

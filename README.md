@@ -18,7 +18,7 @@ Monorepo پلتفرم حمل‌ونقل جاده‌ای بار سنگین TLD ب
 apps/
   api/       بک‌اند NestJS — health، contracts و ماژول‌های auth/loads/offers/trips/payments/delivery/staff/config/disputes/finance
   admin/     پنل مدیریت Next.js (App Router) — kyc، fleet، reviews، config، disputes، finance، contracts
-  mobile/    اپ Android با Kotlin و Jetpack Compose (هنوز نصب نشده)
+  mobile/    اپ موبایل راننده و صاحب بار با Expo و React Native (فاز موبایل)
 packages/
   contracts/ @tld/contracts — قراردادهای مشترک TypeScript (ESM + CJS + d.ts)
 supabase/    PostgreSQL، Auth، ۲۸ Migration (#1–#28)، تست PGlite و seed
