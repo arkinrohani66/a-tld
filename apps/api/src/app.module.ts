@@ -19,6 +19,8 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { StaffModule } from './staff/staff.controller.js';
 import { TripsController } from './trips/trips.controller.js';
 import { SupabaseAuthGuard } from './auth/supabase-auth.guard.js';
+import { OtpController } from './auth/otp.controller.js';
+import { OtpService } from './auth/otp.service.js';
 import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
 
 @Module({
@@ -38,6 +40,7 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
     HealthController,
     ContractsController,
     MeController,
+    OtpController,
     LoadsController,
     OffersController,
     TripsController,
@@ -52,6 +55,7 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
       useFactory: () => new SupabaseClientFactory(process.env),
     },
     SupabaseAuthGuard,
+    OtpService,
     {
       provide: APP_FILTER,
       useClass: DatabaseExceptionFilter,

@@ -30,6 +30,17 @@ npm run start --workspace @tld/api   # node dist/main.js
 - `GET /api/health` → `{ "status": "ok", "service": "tld-api", "phase": "0-B" }`
 - `GET /api/contracts` → `packageName`، `version` و `apiContractVersion` که مستقیماً از `@tld/contracts` خوانده می‌شوند
 - `GET /api/me` → پروفایل کاربر جاری
+- `GET /api/auth/otp` → شرح جریان ورود پیامکی
+- `POST /api/auth/otp/send` → ارسال کد پیامکی
+- `POST /api/auth/otp/verify` → تبادل کد با توکن نشست
+
+### ورود پیامکی (`/api/auth/otp`)
+
+دو مسیر `send` و `verify` بی‌احراز هویت‌اند و با کلاینت anon اجرا می‌شوند (`SupabaseClientFactory.createAnon`): Supabase Auth خودش کد را می‌سازد و می‌فرستد و این سرویس فقط درخواست را پاس می‌دهد.
+
+`send` با `{"phone": "+989121234567"}` → `{"sent": true}`. شماره باید E.164 باشد؛ غیر از آن `422 OTP_PHONE_INVALID`. کد یکبارمصرف است و ارسال دوباره محدودیت نرخ دارد.
+
+`verify` با `{"phone": "...", "token": "123456"}` → در موفقیت `{accessToken, refreshToken, expiresAt, userId, phone}`. کد باید شش رقم باشد؛ غیر از آن `422 OTP_CODE_MALFORMED`. کد غلط یا منقضی `401 OTP_INVALID` است، محدودیت نرخ `429 OTP_RATE_LIMITED`، و هر خطای دیگر ارسال پیامک `502 OTP_SEND_FAILED` — در هر دو مسیر، متن خطای واقعی Supabase به تماس‌گیرنده نمی‌رسد و هیچ پاسخی تفاوتِ شمارهٔ دارای حساب و شمارهٔ بدون حساب را لو نمی‌دهد.
 
 ### `GET /api/me`
 
