@@ -1,11 +1,12 @@
 # apps/mobile
 
-اپ Android بومی پلتفرم TLD با Kotlin و Jetpack Compose.
+اپ موبایل راننده و صاحب بار TLD با **Expo + React Native + TypeScript**.
 
-در فاز ۰-A این پوشه فقط محل استقرار آینده را مشخص می‌کند: Gradle، Kotlin و Compose نصب نشده‌اند و هیچ کد اپی وجود ندارد.
+در این فاز فقط زیرساخت است: workspace، tsconfig، typecheck و وابستگی‌ها. UI در فاز موبایل ساخته می‌شود.
 
-مسیرهای آینده:
+## قواعد
 
-- `app/src/main/java/` کد Kotlin
-- `app/src/main/AndroidManifest.xml`
-- `local.properties` و فایل‌های generated در Git نیستند
+- دسترسی فقط از مسیر NestJS API با `@tld/contracts`؛ هیچ اتصال مستقیمی به Supabase نیست.
+- وابستگی‌ها با نسخه دقیق پین می‌شوند؛ نصب پکیج‌های Expo با `npx expo install` تا نسخه‌های هماهنگ انتخاب شود.
+- build بومی با EAS انجام می‌شود و در `npm run verify` محلی نیست؛ `verify` فقط typecheck این اپ را اجرا می‌کند.
+- `local.properties`، `.expo/` و خروجی‌های build در Git نیستند.

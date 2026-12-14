@@ -13,7 +13,9 @@
   "workspaces": [
     "packages/*",
     "apps/api",
-    "apps/admin"
+    "apps/admin",
+    "apps/mobile",
+    "apps/admin-mobile"
   ],
   "scripts": {
     "clean": "node --input-type=module -e \"import { globSync, rmSync } from 'node:fs'; const targets = ['packages/contracts/dist', 'apps/api/dist', 'apps/admin/.next', 'apps/mobile/build', 'coverage']; for (const target of targets) { rmSync(target, { recursive: true, force: true }); } for (const file of globSync('**/*.tsbuildinfo', { exclude: ['node_modules/**'] })) { rmSync(file, { force: true }); }\"",
@@ -24,8 +26,9 @@
     "lint:contracts": "tsc -p packages/contracts/tsconfig.json --noEmit",
     "lint:api": "tsc -p apps/api/tsconfig.json --noEmit",
     "lint:admin": "tsc -p apps/admin/tsconfig.json --noEmit",
+    "lint:mobile": "npm run typecheck --workspace @tld/mobile && npm run typecheck --workspace @tld/admin-mobile",
     "lint:db": "npm run build:contracts && tsc -p supabase/tests/tsconfig.json --noEmit",
-    "lint": "npm run lint:contracts && npm run lint:api && npm run lint:admin && tsc -p tsconfig.json --noEmit && npm run lint:db",
+    "lint": "npm run lint:contracts && npm run lint:api && npm run lint:admin && npm run lint:mobile && tsc -p tsconfig.json --noEmit && npm run lint:db",
     "test:contracts": "npm run build:contracts && tsx --test packages/contracts/tests/packaging.test.ts",
     "test:contracts:domain": "tsx --test packages/contracts/src/tests/*.test.ts",
     "test:api": "npm run test --workspace @tld/api",

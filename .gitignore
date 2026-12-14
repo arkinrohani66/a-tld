@@ -59,3 +59,10 @@ supabase/functions/.env
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Expo / React Native
+.expo/
+apps/mobile/ios/
+apps/mobile/android/
+apps/admin-mobile/ios/
+apps/admin-mobile/android/
