@@ -19,6 +19,8 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { StaffModule } from './staff/staff.controller.js';
 import { TripsController } from './trips/trips.controller.js';
 import { SupabaseAuthGuard } from './auth/supabase-auth.guard.js';
+import { OutboxWorker } from './outbox/outbox.worker.js';
+import { ServiceRoleClientFactory } from './supabase/service-role.factory.js';
 import { OtpController } from './auth/otp.controller.js';
 import { OtpService } from './auth/otp.service.js';
 import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
@@ -56,6 +58,11 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
     },
     SupabaseAuthGuard,
     OtpService,
+    {
+      provide: ServiceRoleClientFactory,
+      useFactory: () => new ServiceRoleClientFactory(process.env),
+    },
+    OutboxWorker,
     {
       provide: APP_FILTER,
       useClass: DatabaseExceptionFilter,

@@ -487,5 +487,22 @@ The outbox is not reachable from this module: `public.notification_outbox` has n
 grant and no policy for `authenticated`, and only the four `SECURITY DEFINER`
 functions `tld_outbox_enqueue`, `tld_outbox_claim`, `tld_outbox_mark_sent` and
 `tld_outbox_mark_failed` touch it. `idempotency_key` makes a repeated enqueue a
-no-op and `claim` takes rows with `SKIP LOCKED`. No worker ships in this phase;
-the queue stays empty until whoever runs those functions fills it.
+no-op and `claim` takes rows with `SKIP LOCKED`.
+
+### Outbox dispatcher (`src/outbox/`)
+
+`OutboxWorker` drains the queue every `OUTBOX_WORKER_INTERVAL_MS` (default 5000)
+when `OUTBOX_WORKER_ENABLED=true` and `SUPABASE_SERVICE_ROLE_KEY` is set; without
+the key `start()` answers false, logs one warning and the API runs without a
+dispatcher. Its client comes from `supabase/service-role.factory.ts`, the only
+file that reads that key; no request path may use it.
+
+A claimed row of kind `notification` becomes a `notifications` row (`user_id =
+recipient_id`, `kind` from `payload.kind` or the outbox kind, `body` from
+`payload.body`) and is then marked sent. An unknown kind, a missing or oversized
+body and an insert error all call `tld_outbox_mark_failed` with the reason.
+
+Migration #31 makes that retry real: a failed row goes back to `pending` with a
+five minute backoff until five attempts are spent, and only then is parked as
+`failed`. #30 parked every failure permanently while `claim` reads only
+`pending`, so a transient error lost the notification.

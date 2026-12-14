@@ -62,3 +62,23 @@ test('the configuration never reads the service-role variable', async () => {
     assert.doesNotMatch(source, /SERVICE_ROLE/iu, 'the API must never read the service-role key');
   }
 });
+
+test('the service-role key is read in exactly one file, and only the outbox worker uses it', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const srcDir = new URL('..', import.meta.url).pathname;
+
+  const files = (readdirSync(srcDir, { recursive: true }) as string[])
+    .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
+    .map((name) => join(srcDir, name));
+
+  const holders = files
+    .filter((file) => /\.SUPABASE_SERVICE_ROLE_KEY/u.test(readFileSync(file, 'utf8')))
+    .map((file) => (file.endsWith('service-role.factory.ts') ? 'service-role.factory.ts' : file.slice(srcDir.length)));
+
+  assert.deepEqual(holders, ['service-role.factory.ts'], 'only the dedicated factory may read the service-role key');
+
+  const worker = readFileSync(new URL('../outbox/outbox.worker.ts', import.meta.url), 'utf8');
+  assert.match(worker, /from '\.\.\/supabase\/service-role\.factory\.js'/u);
+  assert.doesNotMatch(worker, /SupabaseClientFactory/u, 'the outbox worker must not use the request client');
+});
