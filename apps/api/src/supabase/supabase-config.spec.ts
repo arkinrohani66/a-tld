@@ -66,7 +66,10 @@ test('the configuration never reads the service-role variable', async () => {
 test('the service-role key is read in exactly one file, and only the outbox worker uses it', async () => {
   const { readFileSync, readdirSync } = await import('node:fs');
   const { join } = await import('node:path');
-  const srcDir = new URL('..', import.meta.url).pathname;
+  const { fileURLToPath } = await import('node:url');
+  // A filesystem path, not a URL pathname: on Windows the pathname is
+  // `/C:/...` and percent-encodes non-ASCII folder names.
+  const srcDir = fileURLToPath(new URL('..', import.meta.url));
 
   const files = (readdirSync(srcDir, { recursive: true }) as string[])
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
@@ -74,7 +77,11 @@ test('the service-role key is read in exactly one file, and only the outbox work
 
   const holders = files
     .filter((file) => /\.SUPABASE_SERVICE_ROLE_KEY/u.test(readFileSync(file, 'utf8')))
-    .map((file) => (file.endsWith('service-role.factory.ts') ? 'service-role.factory.ts' : file.slice(srcDir.length)));
+    .map((file) =>
+      file.replaceAll('\\', '/').endsWith('service-role.factory.ts')
+        ? 'service-role.factory.ts'
+        : file.slice(srcDir.length).replaceAll('\\', '/'),
+    );
 
   assert.deepEqual(holders, ['service-role.factory.ts'], 'only the dedicated factory may read the service-role key');
 

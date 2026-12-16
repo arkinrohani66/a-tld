@@ -31,6 +31,12 @@ import {
   listTrips,
 } from './trips.service.js';
 import {
+  latestLocation,
+  reportLocation,
+  type LocationResponse,
+} from './trip-locations.service.js';
+import { parseCreateLocation } from './trip-locations.validation.js';
+import {
   parseCreateDocument,
   parseDepartBody,
   parseTripId,
@@ -107,5 +113,36 @@ export class TripsController {
     parseDepartBody(body);
 
     return departTrip(client, tripId);
+  }
+
+  /**
+   * The driver reports one position. The trip must be the caller's and under
+   * way; the database guard is the authority.
+   */
+  @Post(':id/locations')
+  @UseGuards(SupabaseAuthGuard)
+  async reportLocation(
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') idParam: string,
+    @Body() body: unknown,
+  ): Promise<LocationResponse> {
+    const tripId = parseTripId(idParam);
+    const payload = parseCreateLocation(body);
+
+    return reportLocation(client, tripId, user.userId, payload);
+  }
+
+  /**
+   * The newest position of one trip, for a map poll: the driver, the load's
+   * shipper, or staff. `null` when nothing was reported yet.
+   */
+  @Get(':id/locations/latest')
+  @UseGuards(SupabaseAuthGuard)
+  async latestLocation(
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Param('id') idParam: string,
+  ): Promise<LocationResponse | null> {
+    return latestLocation(client, parseTripId(idParam));
   }
 }

@@ -1,14 +1,16 @@
 {
   "name": "@tld/admin-mobile",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "TLD staff/admin mobile app (Expo + React Native + TypeScript). Workspace and tooling only in this phase; UI lands in the mobile phase. Staff-only: no public signup. Talks only to the NestJS API and @tld/contracts, never to Supabase directly.",
+  "description": "TLD staff/admin mobile app (Expo + React Native + TypeScript). Staff-only: no public signup. Talks only to the NestJS API and @tld/contracts, never to Supabase directly.",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@tld/contracts": "0.1.0",
-    "expo": "58.1.3"
+    "expo": "58.1.3",
+    "react": "19.3.1",
+    "react-native": "0.89.0"
   },
   "devDependencies": {
     "typescript": "5.9.3"

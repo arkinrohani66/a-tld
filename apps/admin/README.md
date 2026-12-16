@@ -90,3 +90,20 @@ string the API returned and appends «ریال». Timestamps travel as the opaqu
 strings the API returned and are only formatted by `faDate`, never parsed and
 re-serialised — a `Date` truncates microseconds, and a re-serialised cursor
 silently skips rows.
+
+## Oversight pages (operations)
+
+- `/users`, `/loads`, `/trips` — read-only lists served by `/staff/users`,
+  `/staff/loads` and `/staff/trips`; any staff role opens them and the database
+  RLS decides the rows.
+- `/live` — active trips with their newest reported position on a Leaflet map
+  (`app/live/TripMap.tsx`, loaded client-side through `LiveMap.client.tsx`:
+  `ssr: false` is allowed only inside a Client Component). It reads
+  `/staff/trips/live`, which joins each en_route/arrived trip to the latest
+  `trip_locations` row of Migration #32.
+- `/notifications` and `/audit` — the in-app notification feed and the
+  append-only audit trail. The outbox queue is deliberately not shown: it stays
+  backend-only (no client grant, no policy), so the worker is its only reader.
+
+Every oversight read is served by `StaffOversightService` in `apps/api`; none
+of these pages can write.
