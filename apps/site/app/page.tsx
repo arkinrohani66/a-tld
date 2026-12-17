@@ -1,41 +1,25 @@
+import Link from 'next/link';
+
 import { SITE } from '../content';
 import { HeavyTruck } from './HeavyTruck';
+import { ScrollEffects } from './ScrollEffects.client';
+import { SiteFooter, SiteHeader } from './SiteChrome';
 
 /**
- * The TLD marketing page: one night-road diorama all the way down.
+ * The TLD marketing home: one night-road diorama all the way down.
  *
  * Server-rendered and static: every effect is CSS (3D transforms, gradients,
- * keyframes), so the page works with JavaScript off and costs a few KB.
- * Sections follow the route: hero, numbers, the six-step road, shippers,
- * drivers, tracking, trust, apps, final call, footer.
+ * keyframes) plus one small client for scroll reveals. Each section links to
+ * its own page for the full story.
  */
 export default function HomePage() {
   return (
     <>
-      <header className="nav">
-        <span className="nav-mark">
-          {/* The official logo, on a light chip because it is drawn for light backgrounds. */}
-          <span className="nav-logo-chip">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/tld-logo.jpg" alt="TLD — ترابری لجستیک دیجیتال" className="nav-logo" />
-          </span>
-        </span>
-        <nav className="nav-links" aria-label="بخش‌ها">
-          <a href="#route">مسیر</a>
-          <a href="#shippers">صاحبان بار</a>
-          <a href="#drivers">رانندگان</a>
-          <a href="#tracking">رهگیری</a>
-          <a href="#trust">اعتماد</a>
-        </nav>
-        <a className="nav-cta" href="#start">
-          ثبت بار
-        </a>
-      </header>
+      <ScrollEffects />
+      <SiteHeader />
 
       <main>
-        {/* ---------------------------------------------------------------- */}
-        {/* Hero: the night road in CSS 3D                                    */}
-        {/* ---------------------------------------------------------------- */}
+        {/* Hero: the night road in CSS 3D */}
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-scene" aria-hidden="true">
             <div className="road-stage">
@@ -75,9 +59,9 @@ export default function HomePage() {
               <a className="btn btn-primary" href="#start">
                 {SITE.hero.ctaPrimary}
               </a>
-              <a className="btn btn-ghost" href="#drivers">
+              <Link className="btn btn-ghost" href="/drivers">
                 {SITE.hero.ctaSecondary}
-              </a>
+              </Link>
             </div>
 
             <dl className="hud" aria-hidden="true">
@@ -97,9 +81,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* The numbers strip                                                */}
-        {/* ---------------------------------------------------------------- */}
+        {/* The numbers strip */}
         <section className="strip" aria-label="خلاصه پلتفرم">
           <ul>
             {SITE.strip.map((item, index) => (
@@ -111,10 +93,8 @@ export default function HomePage() {
           </ul>
         </section>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* The route: six mileposts on one line                             */}
-        {/* ---------------------------------------------------------------- */}
-        <section id="route" className="section route" aria-labelledby="route-title">
+        {/* The route: six mileposts on one line */}
+        <section id="route" className="section" aria-labelledby="route-title" data-reveal>
           <h2 id="route-title" className="section-title">
             مسیر یک بار
           </h2>
@@ -122,7 +102,7 @@ export default function HomePage() {
 
           <ol className="route-line">
             {SITE.steps.map((step, index) => (
-              <li key={step.title} className="route-stop">
+              <li key={step.title} className="route-stop" style={{ ['--reveal-delay' as string]: `${index * 70}ms` }}>
                 <span className="route-node" aria-hidden="true">
                   {index + 1}
                 </span>
@@ -133,10 +113,8 @@ export default function HomePage() {
           </ol>
         </section>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Shippers: escrow + the document stack                            */}
-        {/* ---------------------------------------------------------------- */}
-        <section id="shippers" className="section split split-cyan" aria-labelledby="shippers-title">
+        {/* Shippers: escrow + the document stack */}
+        <section id="shippers" className="section split split-cyan" aria-labelledby="shippers-title" data-reveal>
           <div className="split-text">
             <h2 id="shippers-title" className="section-title">
               {SITE.roles[0].title}
@@ -149,6 +127,9 @@ export default function HomePage() {
                 </li>
               ))}
             </ul>
+            <Link className="more-link" href="/shippers">
+              همه‌چیز برای صاحب بار ←
+            </Link>
           </div>
 
           <div className="doc-stage" aria-hidden="true">
@@ -172,10 +153,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Drivers: mirrored, amber                                        */}
-        {/* ---------------------------------------------------------------- */}
-        <section id="drivers" className="section split split-amber reverse" aria-labelledby="drivers-title">
+        {/* Drivers: mirrored */}
+        <section id="drivers" className="section split split-amber reverse" aria-labelledby="drivers-title" data-reveal>
           <div className="split-text">
             <h2 id="drivers-title" className="section-title">
               {SITE.roles[1].title}
@@ -189,6 +168,9 @@ export default function HomePage() {
               ))}
             </ul>
             <p className="fleet-line">ناوگان پذیرفته‌شده: ۶ چرخ · ۱۰ چرخ · ۱۸ چرخ · تریلی</p>
+            <Link className="more-link" href="/drivers">
+              همه‌چیز برای راننده ←
+            </Link>
           </div>
 
           <div className="driver-stage" aria-hidden="true">
@@ -202,10 +184,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Tracking: the GPS demo                                          */}
-        {/* ---------------------------------------------------------------- */}
-        <section id="tracking" className="section tracking" aria-labelledby="tracking-title">
+        {/* Tracking: the GPS demo */}
+        <section id="tracking" className="section tracking" aria-labelledby="tracking-title" data-reveal>
           <h2 id="tracking-title" className="section-title">
             رهگیری زنده
           </h2>
@@ -230,12 +210,13 @@ export default function HomePage() {
               <li>آزادسازی کرایه</li>
             </ol>
           </div>
+          <Link className="more-link" href="/tracking">
+            جزئیات رهگیری ←
+          </Link>
         </section>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Trust                                                            */}
-        {/* ---------------------------------------------------------------- */}
-        <section id="trust" className="section trust" aria-labelledby="trust-title">
+        {/* Trust */}
+        <section id="trust" className="section trust" aria-labelledby="trust-title" data-reveal>
           <h2 id="trust-title" className="section-title">
             چرا می‌توان اعتماد کرد
           </h2>
@@ -247,12 +228,13 @@ export default function HomePage() {
               </article>
             ))}
           </div>
+          <Link className="more-link" href="/trust">
+            اعتماد، داوری و پرسش‌ها ←
+          </Link>
         </section>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Apps                                                            */}
-        {/* ---------------------------------------------------------------- */}
-        <section className="section apps" aria-labelledby="apps-title">
+        {/* Apps */}
+        <section className="section apps" aria-labelledby="apps-title" data-reveal>
           <h2 id="apps-title" className="section-title">
             در جیب شما
           </h2>
@@ -276,42 +258,21 @@ export default function HomePage() {
           <p className="apps-note">اپ راننده و صاحب بار · اپ کارکنان برای تیم عملیات</p>
         </section>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Final call                                                       */}
-        {/* ---------------------------------------------------------------- */}
-        <section id="start" className="final" aria-labelledby="final-title">
+        {/* Final call */}
+        <section id="start" className="final" aria-labelledby="final-title" data-reveal>
           <h2 id="final-title">همین امروز اولین بار را ثبت کنید</h2>
           <div className="hero-actions">
             <a className="btn btn-primary" href="#">
               ثبت بار
             </a>
-            <a className="btn btn-ghost" href="#drivers">
+            <Link className="btn btn-ghost" href="/drivers">
               ثبت‌نام راننده
-            </a>
+            </Link>
           </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- */}
-        {/* FAQ                                                              */}
-        {/* ---------------------------------------------------------------- */}
-        <section className="section faq" aria-labelledby="faq-title">
-          <h2 id="faq-title" className="section-title">
-            پرسش‌های رایج
-          </h2>
-          {SITE.faq.map((item) => (
-            <details key={item.q}>
-              <summary>{item.q}</summary>
-              <p>{item.a}</p>
-            </details>
-          ))}
         </section>
       </main>
 
-      <footer className="footer">
-        <span>TLD · ترابری لجستیک دیجیتال</span>
-        <span className="footer-tagline">{SITE.footerTagline}</span>
-        <span>© ۱۴۰۵</span>
-      </footer>
+      <SiteFooter />
     </>
   );
 }
