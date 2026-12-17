@@ -14,6 +14,7 @@
     "packages/*",
     "apps/api",
     "apps/admin",
+    "apps/site",
     "apps/mobile",
     "apps/admin-mobile"
   ],

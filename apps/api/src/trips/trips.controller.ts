@@ -37,6 +37,13 @@ import {
 } from './trip-locations.service.js';
 import { parseCreateLocation } from './trip-locations.validation.js';
 import {
+  listMessages,
+  sendMessage,
+  type MessagePage,
+  type TripMessageResponse,
+} from './trip-chat.service.js';
+import { parseMessageBody } from './trip-chat.validation.js';
+import {
   parseCreateDocument,
   parseDepartBody,
   parseTripId,
@@ -144,5 +151,32 @@ export class TripsController {
     @Param('id') idParam: string,
   ): Promise<LocationResponse | null> {
     return latestLocation(client, parseTripId(idParam));
+  }
+
+  /** One page of the trip chat, oldest first; `after` appends on a poll. */
+  @Get(':id/messages')
+  @UseGuards(SupabaseAuthGuard)
+  async messages(
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Param('id') idParam: string,
+    @Query() query: Record<string, unknown>,
+  ): Promise<MessagePage> {
+    const tripId = parseTripId(idParam);
+    const after = typeof query['after'] === 'string' && query['after'] !== '' ? query['after'] : null;
+    const limit = Math.min(Math.max(Number(query['limit'] ?? 50) || 50, 1), 100);
+
+    return listMessages(client, tripId, after, limit);
+  }
+
+  /** The caller sends one message; only the trip's two parties may. */
+  @Post(':id/messages')
+  @UseGuards(SupabaseAuthGuard)
+  async sendMessage(
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') idParam: string,
+    @Body() body: unknown,
+  ): Promise<TripMessageResponse> {
+    return sendMessage(client, parseTripId(idParam), user.userId, parseMessageBody(body));
   }
 }

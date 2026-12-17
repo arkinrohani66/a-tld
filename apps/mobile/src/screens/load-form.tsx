@@ -13,7 +13,7 @@ import {
 
 import { persianMessage, type LoadResponse } from '../api';
 import type { AppContext } from '../app-module';
-import { VEHICLE_TYPE_OPTIONS } from '../format';
+import { VEHICLE_TYPE_OPTIONS, formatIrr } from '../format';
 
 interface Props {
   context: AppContext;
@@ -36,6 +36,43 @@ export function LoadFormScreen({ context, onSaved, onBack }: Props) {
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<{ amount: string; distanceKm: number | null } | null>(
+    null,
+  );
+  const [suggesting, setSuggesting] = useState(false);
+
+  /** Asks the API for a fare suggestion from the current form values. */
+  async function askSuggestion() {
+    if (pickupProvince.trim() === '' || deliveryProvince.trim() === '') {
+      return;
+    }
+    setSuggesting(true);
+    try {
+      const query = new URLSearchParams({
+        pickupProvince: pickupProvince.trim(),
+        deliveryProvince: deliveryProvince.trim(),
+        ...(weightKg !== '' ? { weightKg } : {}),
+        ...(hazardous ? { isHazardous: 'true' } : {}),
+        ...(refrigerated ? { requiresRefrigeration: 'true' } : {}),
+      });
+      const response = await context.client.get<{
+        distanceKm: number | null;
+        suggestion: { amount: string; currency: string; factors: unknown[] } | null;
+        reason: string | null;
+      }>(`/loads/pricing-suggestion?${query.toString()}`);
+
+      setSuggestion(
+        response.suggestion === null
+          ? null
+          : { amount: response.suggestion.amount, distanceKm: response.distanceKm },
+      );
+    } catch {
+      // The suggestion is a convenience; a failure never blocks the form.
+      setSuggestion(null);
+    } finally {
+      setSuggesting(false);
+    }
+  }
 
   const valid =
     cargoTitle.trim() !== '' &&
@@ -144,6 +181,28 @@ export function LoadFormScreen({ context, onSaved, onBack }: Props) {
           </Field>
         </View>
 
+        <Pressable
+          style={[styles.suggestButton, suggesting && styles.buttonDisabled]}
+          onPress={() => void askSuggestion()}
+          disabled={suggesting}
+        >
+          <Text style={styles.suggestText}>
+            {suggesting ? 'در حال محاسبه…' : 'پیشنهاد هوشمند کرایه'}
+          </Text>
+        </Pressable>
+        {suggestion !== null ? (
+          <View style={styles.suggestCard}>
+            <Text style={styles.suggestAmount}>{formatIrr(suggestion.amount)}</Text>
+            <Text style={styles.suggestMeta}>
+              {suggestion.distanceKm === null ? '' : `مسیر تقریبی: ${suggestion.distanceKm} کیلومتر · `}
+              پیشنهاد فقط راهنماست؛ کرایه نهایی با شماست.
+            </Text>
+            <Pressable onPress={() => setAmount(suggestion.amount)}>
+              <Text style={styles.suggestApply}>استفاده از این مبلغ</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <Field label="نوع خودروی لازم (اختیاری)">
           <View style={styles.chips}>
             {VEHICLE_TYPE_OPTIONS.map((option) => (
@@ -244,6 +303,24 @@ const styles = StyleSheet.create({
     color: '#0f1b3d',
   },
   multiline: { minHeight: 80, textAlignVertical: 'top' },
+  suggestButton: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1d4ed8',
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  suggestText: { color: '#1d4ed8', fontSize: 15, fontWeight: '600' },
+  suggestCard: {
+    backgroundColor: '#eef2ff',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 14,
+  },
+  suggestAmount: { fontSize: 18, fontWeight: '700', color: '#0f1b3d' },
+  suggestMeta: { fontSize: 12, color: '#5a6478', marginTop: 6 },
+  suggestApply: { color: '#1d4ed8', fontWeight: '600', marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     borderWidth: 1,

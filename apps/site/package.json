@@ -1,0 +1,28 @@
+{
+  "name": "@tld/site",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TLD public marketing site (Next.js, Persian RTL, CSS 3D).",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "next dev --port 3002",
+    "build": "next build",
+    "start": "next start --port 3002",
+    "test": "tsx --test tests/content.test.ts",
+    "lint": "next typegen && tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=24.0.0 <25.0.0"
+  }
+}
