@@ -4,7 +4,8 @@
   "private": true,
   "description": "TLD staff/admin mobile app (Expo + React Native + TypeScript). Staff-only: no public signup. Talks only to the NestJS API and @tld/contracts, never to Supabase directly.",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "expo start"
   },
   "dependencies": {
     "@tld/contracts": "0.1.0",
@@ -14,5 +15,6 @@
   },
   "devDependencies": {
     "typescript": "5.9.3"
-  }
+  },
+  "main": "index.js"
 }

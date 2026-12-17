@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "TLD",
+    "slug": "tld",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "ir.tldlogistics.app"
+    },
+    "android": {
+      "package": "ir.tldlogistics.app"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "موقعیت شما در طول سفر برای رهگیری توسط صاحب بار ارسال می‌شود."
+        }
+      ]
+    ]
+  }
+}
