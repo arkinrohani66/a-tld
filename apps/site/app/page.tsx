@@ -1,4 +1,5 @@
 import { SITE } from '../content';
+import { HeavyTruck } from './HeavyTruck';
 
 /**
  * The TLD marketing page: one night-road diorama all the way down.
@@ -13,7 +14,11 @@ export default function HomePage() {
     <>
       <header className="nav">
         <span className="nav-mark">
-          TLD<span className="nav-mark-dot">.</span>
+          {/* The official logo, on a light chip because it is drawn for light backgrounds. */}
+          <span className="nav-logo-chip">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/tld-logo.jpg" alt="TLD — ترابری لجستیک دیجیتال" className="nav-logo" />
+          </span>
         </span>
         <nav className="nav-links" aria-label="بخش‌ها">
           <a href="#route">مسیر</a>
@@ -49,21 +54,7 @@ export default function HomePage() {
               </div>
 
               <div className="plane plane-truck">
-                <div className="truck">
-                  <div className="truck-container">
-                    <span className="truck-brand">TLD</span>
-                    <span className="truck-ridge truck-ridge-1" />
-                    <span className="truck-ridge truck-ridge-2" />
-                  </div>
-                  <div className="truck-cab">
-                    <span className="truck-window" />
-                    <span className="truck-light" />
-                  </div>
-                  <span className="wheel wheel-1" />
-                  <span className="wheel wheel-2" />
-                  <span className="wheel wheel-3" />
-                  <span className="truck-shadow" />
-                </div>
+                <HeavyTruck width={620} />
                 <div className="headlight" />
               </div>
 
@@ -201,12 +192,12 @@ export default function HomePage() {
           </div>
 
           <div className="driver-stage" aria-hidden="true">
+            <HeavyTruck width={420} />
             <div className="driver-plate">
               <span className="plate-band plate-band-top" />
               <span className="plate-digits">۲۲ ع ۹۳۵۶۹</span>
               <span className="plate-band plate-band-bottom" />
             </div>
-            <div className="driver-road" />
             <div className="driver-beacon" />
           </div>
         </section>
