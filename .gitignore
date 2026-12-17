@@ -66,3 +66,8 @@ apps/mobile/ios/
 apps/mobile/android/
 apps/admin-mobile/ios/
 apps/admin-mobile/android/
+
+# Vercel CLI project links and pulled environment files
+.vercel
+.env*
+!.env.example

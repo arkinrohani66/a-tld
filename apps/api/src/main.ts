@@ -51,7 +51,7 @@ export function resolveOutboxInterval(value: string | undefined): number {
   return candidate;
 }
 
-export async function bootstrap(): Promise<void> {
+async function createApp() {
   // Fail fast and secret-free: a missing URL or anon key must stop the API
   // before it starts listening, not on the first request.
   loadSupabaseConfig(process.env);
@@ -69,6 +69,13 @@ export async function bootstrap(): Promise<void> {
     app.enableShutdownHooks();
   }
 
+  return app;
+}
+
+export async function bootstrap(): Promise<void> {
+  const app = await createApp();
+  const config = app.get(ConfigService);
+
   await app.listen(resolveApiPort(config.get<string>('API_PORT')));
 }
 
@@ -78,6 +85,28 @@ function isEntryPoint(): boolean {
   return entry !== undefined && import.meta.url === pathToFileURL(entry).href;
 }
 
+/**
+ * Vercel's NestJS preset imports this file and requires a default export that
+ * is a function or a server. The handler boots the app once per instance and
+ * forwards every request to the Express instance Nest created (the same
+ * pattern as the Express preset: one function runs the whole app).
+ */
+let cachedHandler: ((request: unknown, response: unknown) => void) | null = null;
+
+async function vercelHandler(request: unknown, response: unknown): Promise<void> {
+  if (cachedHandler === null) {
+    const app = await createApp();
+    await app.init();
+    cachedHandler = app.getHttpAdapter().getInstance() as (request: unknown, response: unknown) => void;
+  }
+
+  cachedHandler(request, response);
+}
+
+export default vercelHandler;
+
+// A local run listens normally; an import (the specs) or the serverless
+// default export stays side-effect free.
 if (isEntryPoint()) {
   void bootstrap();
 }
