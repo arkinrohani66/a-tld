@@ -23,6 +23,8 @@ import { OutboxWorker } from './outbox/outbox.worker.js';
 import { ServiceRoleClientFactory } from './supabase/service-role.factory.js';
 import { OtpController } from './auth/otp.controller.js';
 import { OtpService } from './auth/otp.service.js';
+import { OtpHookController } from './auth/otp-hook.controller.js';
+import { SmsGateway } from './auth/sms.gateway.js';
 import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
 
 @Module({
@@ -43,6 +45,7 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
     ContractsController,
     MeController,
     OtpController,
+    OtpHookController,
     LoadsController,
     OffersController,
     TripsController,
@@ -58,6 +61,10 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
     },
     SupabaseAuthGuard,
     OtpService,
+    {
+      provide: SmsGateway,
+      useFactory: () => new SmsGateway(process.env),
+    },
     {
       provide: ServiceRoleClientFactory,
       useFactory: () => new ServiceRoleClientFactory(process.env),
