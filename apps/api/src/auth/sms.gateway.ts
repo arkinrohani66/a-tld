@@ -21,6 +21,13 @@ export interface SmsResult {
 export const DEFAULT_SMS_URL = 'https://s.api.ir/api/sw1/SmsOTP';
 export const DEFAULT_TEMPLATE_ID = '1';
 
+/**
+ * Supabase Auth gives a hook five seconds. The provider is fast (~2 s) from a
+ * local network but slower from Vercel's European regions, so the call is cut
+ * just under the hook budget: a hung connection must never eat all of it.
+ */
+export const SMS_TIMEOUT_MS = 4_600;
+
 @Injectable()
 export class SmsGateway {
   private readonly logger = new Logger(SmsGateway.name);
@@ -49,6 +56,7 @@ export class SmsGateway {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ code, mobile, template }),
+        signal: AbortSignal.timeout(SMS_TIMEOUT_MS),
       });
 
       const payload = (await response.json().catch(() => ({}))) as {

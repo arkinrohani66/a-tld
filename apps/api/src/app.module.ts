@@ -23,6 +23,7 @@ import { OutboxWorker } from './outbox/outbox.worker.js';
 import { ServiceRoleClientFactory } from './supabase/service-role.factory.js';
 import { OtpController } from './auth/otp.controller.js';
 import { OtpService } from './auth/otp.service.js';
+import { SelfHostedOtpService } from './auth/selfhosted-otp.service.js';
 import { OtpHookController } from './auth/otp-hook.controller.js';
 import { SmsGateway } from './auth/sms.gateway.js';
 import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
@@ -61,6 +62,13 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
     },
     SupabaseAuthGuard,
     OtpService,
+    {
+      // Always provided; it is in charge only when AUTH_MODE=selfhosted, in
+      // which case the internal OTP flow replaces Supabase Auth's phone OTP.
+      provide: SelfHostedOtpService,
+      useFactory: (sms: SmsGateway) => new SelfHostedOtpService(sms, process.env),
+      inject: [SmsGateway],
+    },
     {
       provide: SmsGateway,
       useFactory: () => new SmsGateway(process.env),

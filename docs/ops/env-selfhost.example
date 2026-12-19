@@ -1,0 +1,20 @@
+# Copy to .env next to docker-compose.selfhost.yml and fill every value.
+# Never commit the filled file.
+
+# The database owner password.
+POSTGRES_PASSWORD=
+
+# The PostgREST login (authenticator) password.
+AUTHENTICATOR_PASSWORD=
+
+# The JWT secret the API signs with and PostgREST verifies (32+ characters).
+SUPABASE_JWT_SECRET=
+
+# The anon and service-role JWTs PostgREST accepts. Generate them once with
+# the same SUPABASE_JWT_SECRET (role anon / service_role).
+SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+
+# The SMS provider (s.api.ir).
+SMS_PROVIDER_TOKEN=
+SMS_OTP_TEMPLATE_ID=1
