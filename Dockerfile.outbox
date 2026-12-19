@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+#
+# The standalone outbox worker. It is NOT deployed to Vercel: Vercel runs
+# serverless functions that cannot keep an interval loop alive. Run it on any
+# always-on host (Railway, Render, Fly, a VM).
+#
+# Build context is the repository root:
+#   docker build -f Dockerfile.outbox -t tld-outbox .
+#   docker run --env-file ../a-tld.local.env -e OUTBOX_WORKER_ENABLED=true tld-outbox
+
+FROM node:24-alpine AS builder
+WORKDIR /app
+
+# Every workspace manifest must be present for `npm ci` to match the lockfile.
+COPY package.json package-lock.json .npmrc tsconfig.base.json ./
+COPY packages/contracts/package.json packages/contracts/
+COPY apps/api/package.json apps/api/
+COPY apps/admin/package.json apps/admin/
+COPY apps/site/package.json apps/site/
+COPY apps/mobile/package.json apps/mobile/
+COPY apps/admin-mobile/package.json apps/admin-mobile/
+
+RUN npm ci --ignore-scripts
+
+COPY packages/contracts packages/contracts
+COPY apps/api apps/api
+
+RUN npm run build:contracts && npm run build:api
+
+FROM node:24-alpine AS runner
+ENV NODE_ENV=production
+WORKDIR /app
+
+COPY package.json package-lock.json .npmrc ./
+COPY packages/contracts/package.json packages/contracts/
+COPY apps/api/package.json apps/api/
+COPY apps/admin/package.json apps/admin/
+COPY apps/site/package.json apps/site/
+COPY apps/mobile/package.json apps/mobile/
+COPY apps/admin-mobile/package.json apps/admin-mobile/
+
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+
+COPY --from=builder /app/packages/contracts/dist packages/contracts/dist
+COPY --from=builder /app/apps/api/dist apps/api/dist
+
+# The worker never writes to disk; run it unprivileged.
+USER node
+
+# OUTBOX_WORKER_INTERVAL_MS tunes the loop; the worker reads the rest from env.
+CMD ["node", "apps/api/dist/outbox/outbox.worker.entry.js"]

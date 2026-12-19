@@ -1,0 +1,24 @@
+# Keep the outbox worker image small and secret-free.
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/build
+**/coverage
+**/*.tsbuildinfo
+.git
+.github
+.vercel
+**/.env
+**/.env.*
+!**/.env.example
+*.local.env
+**/.mlai
+docs
+supabase
+tests
+apps/mobile
+apps/admin-mobile
+apps/admin
+apps/site
+scripts

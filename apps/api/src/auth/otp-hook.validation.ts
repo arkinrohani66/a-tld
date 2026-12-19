@@ -57,8 +57,27 @@ export function parseHookHeaders(headers: Record<string, unknown>): HookHeaders 
 }
 
 /**
+ * The HMAC key of a Standard Webhooks secret: `v1,whsec_<base64>` carries the
+ * key base64-encoded, so it is decoded here. A value that is not in that form
+ * is used as plain text, which keeps older deployments working.
+ */
+export function signingKey(secret: string): Buffer {
+  const withoutVersion = secret.startsWith('v1,') ? secret.slice(3) : secret;
+  const withoutPrefix = withoutVersion.startsWith('whsec_')
+    ? withoutVersion.slice('whsec_'.length)
+    : withoutVersion;
+
+  if (/^[A-Za-z0-9+/]+={0,2}$/u.test(withoutPrefix) && withoutPrefix.length % 4 === 0) {
+    return Buffer.from(withoutPrefix, 'base64');
+  }
+
+  return Buffer.from(withoutPrefix, 'utf8');
+}
+
+/**
  * Verifies one standard-webhooks signature. The header may carry several
- * space-separated signatures (`v1,<hex> v1,<hex>`); any matching one passes.
+ * space-separated signatures (`v1,<base64> v1,<base64>`); any matching one
+ * passes.
  */
 export function verifyHookSignature(
   secret: string,
@@ -66,7 +85,7 @@ export function verifyHookSignature(
   headers: HookHeaders,
 ): boolean {
   const base = headers.id + '.' + headers.timestamp + '.' + rawBody;
-  const expected = createHmac('sha256', secret).update(base).digest();
+  const expected = createHmac('sha256', signingKey(secret)).update(base).digest();
 
   for (const candidate of headers.signature.split(' ')) {
     const [version, hex] = candidate.split(',');

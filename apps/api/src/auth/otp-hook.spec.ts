@@ -5,6 +5,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import { SmsGateway } from './sms.gateway.js';
 import {
   parseHookPayload,
+  signingKey,
   toIranianMobile,
   verifyHookSignature,
 } from './otp-hook.validation.js';
@@ -14,11 +15,11 @@ import {
  * bounded, and the provider call is the only outward effect.
  */
 
-const SECRET = 'v1,whsec_testsecret';
+const SECRET = `v1,whsec_${Buffer.from('test-secret-value').toString('base64')}`;
 
 function sign(body: string, id = 'msg_1', timestamp = '1765000000'): string {
-  const hex = createHmac('sha256', SECRET.slice(3)).update(`${id}.${timestamp}.${body}`).digest('base64');
-  return `v1,${hex}`;
+  const b64 = createHmac('sha256', signingKey(SECRET)).update(`${id}.${timestamp}.${body}`).digest('base64');
+  return `v1,${b64}`;
 }
 
 const BODY = JSON.stringify({
@@ -29,10 +30,10 @@ const BODY = JSON.stringify({
 describe('the hook signature', () => {
   test('a matching signature passes and a tampered one fails', () => {
     const headers = { id: 'msg_1', timestamp: '1765000000', signature: sign(BODY) };
-    assert.equal(verifyHookSignature(SECRET.slice(3), BODY, headers), true);
+    assert.equal(verifyHookSignature(SECRET, BODY, headers), true);
 
     const tampered = { ...headers, signature: sign(BODY.replace('123456', '654321')) };
-    assert.equal(verifyHookSignature(SECRET.slice(3), BODY, tampered), false);
+    assert.equal(verifyHookSignature(SECRET, BODY, tampered), false);
   });
 
   test('any of several space-separated signatures may match', () => {
@@ -41,12 +42,12 @@ describe('the hook signature', () => {
       timestamp: '1765000000',
       signature: `v1,AAAA ${sign(BODY)}`,
     };
-    assert.equal(verifyHookSignature(SECRET.slice(3), BODY, headers), true);
+    assert.equal(verifyHookSignature(SECRET, BODY, headers), true);
   });
 
   test('a wrong secret fails', () => {
     const headers = { id: 'msg_1', timestamp: '1765000000', signature: sign(BODY) };
-    assert.equal(verifyHookSignature('another-secret', BODY, headers), false);
+    assert.equal(verifyHookSignature(`v1,whsec_${Buffer.from('another-secret').toString('base64')}`, BODY, headers), false);
   });
 });
 
