@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "useDefineForClassFields": false
+  },
+  "include": ["**/*.ts", "../../apps/api/src/**/*.ts", "../../packages/contracts/src/**/*.ts"],
+  "exclude": ["node_modules"]
+}

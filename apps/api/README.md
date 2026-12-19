@@ -25,6 +25,19 @@ npm run start --workspace @tld/api   # node dist/main.js
 
 اگر یکی از این‌ها نباشد، API پیش از گوش‌دادن به پورت با خطای `SupabaseConfigurationError` متوقف می‌شود و نام متغیر گم‌شده را می‌گوید؛ هیچ مقدار کلیدی در پیام خطا نوشته نمی‌شود. `SUPABASE_SERVICE_ROLE_KEY` در این پکیج خوانده نمی‌شود و نباید در API استفاده شود.
 
+### ارسال OTP پیامکی (hook)
+
+کد یک‌بارمصرف را Supabase Auth می‌سازد و بررسی می‌کند؛ API فقط آن را با درگاه پیامک (`s.api.ir`) می‌فرستد. endpoint: `POST /api/auth/otp-hook`. این تنظیمات فقط در محیط deployment (مثلاً Vercel) قرار می‌گیرند و در `.env.example` نیستند:
+
+| متغیر | کاربرد |
+| --- | --- |
+| `SMS_PROVIDER_TOKEN` | توکن درگاه پیامک (هرگز در مخزن نباشد) |
+| `SMS_PROVIDER_URL` | اختیاری؛ پیش‌فرض `https://s.api.ir/api/sw1/SmsOTP` |
+| `SMS_OTP_TEMPLATE_ID` | اختیاری؛ پیش‌فرض `1` |
+| `SEND_SMS_HOOK_SECRET` | همان secretی که Supabase Auth با آن امضای hook را می‌فرستد (فرمت `v1,whsec_...`) |
+
+در داشبورد Supabase: Authentication → Hooks → «Send SMS» را روی HTTP Hook با آدرس `https://tld-api.vercel.app/api/auth/otp-hook` بگذارید و همین secret را وارد کنید؛ همچنین ورود با شماره موبایل (Phone provider) باید روشن باشد.
+
 ## Endpointها
 
 - `GET /api/health` → `{ "status": "ok", "service": "tld-api", "phase": "0-B" }`

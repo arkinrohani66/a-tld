@@ -1,0 +1,27 @@
+# Render Blueprint for the standalone outbox worker.
+# Render runs it as an always-on Docker service, which is exactly what the
+# worker needs and what Vercel's serverless functions cannot provide.
+#
+# Deploy: push this file, then "New" -> "Blueprint" in Render and point it at
+# the repository. Fill the secret env values in the dashboard (they are marked
+# sync: false so nothing secret is committed).
+services:
+  - type: worker
+    name: tld-outbox
+    runtime: docker
+    dockerfilePath: ./Dockerfile.outbox
+    dockerContext: .
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OUTBOX_WORKER_ENABLED
+        value: "true"
+      - key: OUTBOX_WORKER_INTERVAL_MS
+        value: "5000"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

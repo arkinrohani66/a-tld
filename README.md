@@ -48,6 +48,17 @@ npm run dev --workspace @tld/admin   # پنل روی http://localhost:3001
 
 هیچ کدام از این سرویس‌ها مستقیماً به دیتابیس یا Supabase وصل نمی‌شوند؛ پنل از طریق مسیرهای `app/api/*` و API صحبت می‌کند.
 
+## محیط‌های منتشرشده (Vercel)
+
+| بخش | آدرس | توضیح |
+| --- | --- | --- |
+| API | https://tld-api.vercel.app | NestJS روی Vercel؛ `GET /api/health` |
+| پنل مدیریت | https://admin-nu-cyan-14.vercel.app | Next.js؛ متغیر `TLD_API_BASE_URL` به API بالا |
+| سایت معرفی | https://site-peach-phi-44.vercel.app | Persian RTL marketing site (CSS 3D) |
+| دیتابیس | tumdilfrsrhpywzfidoi.supabase.co | ۳۵ Migration اعمال‌شده |
+
+در محیط Vercel، `OUTBOX_WORKER_ENABLED=false` است: تابع serverless فرایند دائمی ندارد و حلقهٔ worker باید در یک سرویس همیشه‌روشن جدا اجرا شود.
+
 ## اسکریپت‌ها
 
 | اسکریپت | کار |
