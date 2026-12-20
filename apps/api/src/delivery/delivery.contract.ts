@@ -43,6 +43,15 @@ export interface DeliveryStatusResponse {
   ruling: RulingResponse | null;
 }
 
+/** One open signature challenge: what will be signed and until when. */
+export interface SignatureChallengeResponse {
+  challengeId: string;
+  tripId: string;
+  /** The canonical content hash the database derived; the signature covers it. */
+  contentHash: string;
+  expiresAt: string;
+}
+
 export const CONFIRMATION_COLUMNS =
   'id, trip_id, decision, content_hash, document_hashes, confirmed_by, confirmed_at';
 export const RULING_COLUMNS = 'id, trip_id, ruling, reason, ruled_by, ruled_at';

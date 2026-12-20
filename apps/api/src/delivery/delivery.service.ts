@@ -15,9 +15,14 @@ import {
   type DeliveryTripRow,
   type RulingResponse,
   type RulingRow,
+  type SignatureChallengeResponse,
 } from './delivery.contract.js';
 import { mapDeliveryDatabaseError } from './delivery.errors.js';
-import type { CreateConfirmationPayload, CreateRulingPayload } from './delivery.validation.js';
+import type {
+  CreateConfirmationPayload,
+  CreateRulingPayload,
+  CreateSignaturePayload,
+} from './delivery.validation.js';
 
 /**
  * The delivery queries.
@@ -195,4 +200,57 @@ export async function getDeliveryStatus(
   );
 
   return toDeliveryStatusResponse(trip, confirmation, ruling);
+}
+
+/**
+ * Issues the one-time signature challenge. The database decides who may ask
+ * (a party of the trip), which content is signed (it derives the hash itself)
+ * and how long the challenge lives.
+ */
+export async function issueDeliveryChallenge(
+  client: SupabaseClient,
+  tripId: string,
+): Promise<SignatureChallengeResponse> {
+  const row = await run<{
+    id: string;
+    trip_id: string;
+    content_hash: string;
+    expires_at: string;
+  }>(() => client.rpc('tld_delivery_challenge_issue', { p_trip_id: tripId, p_ttl_seconds: 300 }));
+
+  if (row === null) {
+    throw deliveryTripNotFound();
+  }
+
+  return {
+    challengeId: row.id,
+    tripId: row.trip_id,
+    contentHash: row.content_hash,
+    expiresAt: row.expires_at,
+  };
+}
+
+/**
+ * Signs the challenge: the database re-derives the content hash, requires a
+ * fresh OTP proof for the caller's phone and token, consumes the challenge and
+ * writes the append-only confirmation linked to it.
+ */
+export async function signDelivery(
+  client: SupabaseClient,
+  tripId: string,
+  payload: CreateSignaturePayload,
+): Promise<ConfirmationResponse> {
+  const row = await run<ConfirmationRow>(() =>
+    client.rpc('tld_delivery_sign', {
+      p_trip_id: tripId,
+      p_challenge_id: payload.challengeId,
+      p_decision: payload.decision,
+    }),
+  );
+
+  if (row === null) {
+    throw deliveryTripNotFound();
+  }
+
+  return toConfirmationResponse(row);
 }

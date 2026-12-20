@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { SupabaseClientFactory } from '../supabase/supabase-client.factory.js';
 import { OtpService, type OtpSession } from './otp.service.js';
+import { OtpProofService } from './otp-proof.service.js';
 import { SelfHostedOtpService } from './selfhosted-otp.service.js';
 import { assertOtpCode, assertPhone } from './otp.validation.js';
 
@@ -24,6 +25,11 @@ export class OtpController {
      * existing spec keep working unchanged.
      */
     private readonly selfHosted: SelfHostedOtpService,
+    /**
+     * Writes the fresh-OTP proof a delivery signature checks. It never fails
+     * the sign-in: without a proof the signature path refuses, nothing else.
+     */
+    private readonly proofs: OtpProofService,
   ) {}
 
   @Get()
@@ -48,11 +54,19 @@ export class OtpController {
   @Post('verify')
   async verify(@Body() body: unknown): Promise<OtpSession> {
     const payload = body as { phone?: unknown; token?: unknown };
-    if (this.selfHosted.enabled) {
-      return this.selfHosted.verify(payload?.phone, payload?.token);
-    }
-    const phone = assertPhone(payload?.phone);
-    const token = assertOtpCode(payload?.token);
-    return this.otp.verify(this.clients.createAnon(), phone, token);
+    const session = this.selfHosted.enabled
+      ? await this.selfHosted.verify(payload?.phone, payload?.token)
+      : await this.otp.verify(
+          this.clients.createAnon(),
+          assertPhone(payload?.phone),
+          assertOtpCode(payload?.token),
+        );
+
+    // A successful verify is also the fresh-OTP proof a delivery signature
+    // checks (phone + token jti + time). Written on the service-role client;
+    // a failure here is logged and never fails the sign-in.
+    await this.proofs.record(session.phone, session.accessToken, session.userId);
+
+    return session;
   }
 }

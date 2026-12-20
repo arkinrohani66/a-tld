@@ -287,6 +287,10 @@ endpoint «رد» نگه داشته شد، چون دیتابیس خودش آن �
 | `POST /api/trips/:id/complete` | هیچ (بدنهٔ غیرخالی → ۴۲۲) | ۲۰۰ وضعیت تحویل |
 | `POST /api/trips/:id/arbitration` | `{ decision, rationale }` | ۲۰۱ `RulingDTO` |
 | `GET /api/trips/:id/delivery` | — | ۲۰۰ `DeliveryStatusDTO` |
+| `POST /api/trips/:id/signature-challenge` | هیچ | ۲۰۱ `{ challengeId, tripId, contentHash, expiresAt }` |
+| `POST /api/trips/:id/signature` | `{ challengeId, decision }` | ۲۰۱ `ConfirmationDTO` |
+
+**امضای دیجیتال تحویل (Migration #36):** سه گام. ۱) `signature-challenge` یک چالش یک‌بارمصرف ۵ دقیقه‌ای برای همان محتوای فعلی تحویل صادر می‌کند؛ فقط رانندهٔ سفر یا صاحب بار می‌تواند درخواست کند و هش محتوا را خود دیتابیس از ردیف‌ها می‌سازد (هیچ هشی از کلاینت پذیرفته نمی‌شود). ۲) کاربر با `POST /api/auth/otp/send` و `verify` هویت تلفنش را دوباره ثابت می‌کند؛ verify موفق یک ردیف اثبات تازه (تلفن + jti همان توکن) در `otp_signature_proofs` می‌نویسد. ۳) `signature` با `{ challengeId, decision }` امضا را ثبت می‌کند: دیتابیس هش را دوباره می‌سازد (اگر تحویل تغییر کرده باشد `40001` می‌دهد، نه امضای محتوای دیگر)، چالش را مصرف می‌کند و تأییدیهٔ فقط‌افزودنیِ پیوندخورده به چالش را می‌نویسد. `accepted` دروازهٔ آزادسازی کرایه را باز می‌کند؛ `rejected` سفر را به اختلاف می‌برد. بدون اثبات OTP تازه: `42501 a fresh otp verification is required to sign`.
 
 - `decision` در تأییدیه فقط `accepted` یا `rejected` است؛ `contentHash` و `documentHash` هش SHA-256 با ۶۴ کاراکتر hex کوچک‌اند.
 - `decision` در داوری دقیقاً برچسب‌های `arbitration_rulings_ruling_check` است: `release_approved`، `release_denied`، `kept_in_dispute`.
