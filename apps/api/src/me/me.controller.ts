@@ -8,12 +8,15 @@ import {
   KYC_DOCUMENT_KINDS,
   RegistrationService,
   VEHICLE_DOCUMENT_KINDS,
+  createUploadTicket,
   parseDocumentSubmission,
   parseKycSubmission,
+  parseUploadTicketRequest,
   parseVehicleSubmission,
   type DocumentSummary,
   type KycSummary,
   type RegistrationSummary,
+  type UploadTicket,
   type VehicleSummary,
 } from '../registration/registration.service.js';
 
@@ -137,6 +140,34 @@ export class MeController {
       id,
       parseDocumentSubmission(body, KYC_DOCUMENT_KINDS),
     );
+  }
+
+  /**
+   * Mints a signed upload URL for one owned document path. The app PUTs the
+   * bytes there; the metadata route then records the row with that exact key.
+   */
+  @Post('kyc/:id/upload-url')
+  @UseGuards(SupabaseAuthGuard)
+  async kycUploadUrl(
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<UploadTicket> {
+    const ticket = parseUploadTicketRequest(body, KYC_DOCUMENT_KINDS);
+    return createUploadTicket(this.registration, client, user.userId, { kycId: id }, ticket.documentKind, ticket.fileName);
+  }
+
+  @Post('vehicles/:id/upload-url')
+  @UseGuards(SupabaseAuthGuard)
+  async vehicleUploadUrl(
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<UploadTicket> {
+    const ticket = parseUploadTicketRequest(body, VEHICLE_DOCUMENT_KINDS);
+    return createUploadTicket(this.registration, client, user.userId, { vehicleId: id }, ticket.documentKind, ticket.fileName);
   }
 
   @Post('vehicles')

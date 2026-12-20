@@ -6,6 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { isValidIranianPlateFormat, isValidNationalId } from '@tld/contracts';
 
@@ -171,6 +172,24 @@ export function parseDocumentSubmission(body: unknown, kinds: readonly string[])
   return { documentKind, storageKey, contentSha256, mimeType };
 }
 
+export interface UploadTicketRequest {
+  documentKind: string;
+  fileName: string;
+}
+
+export function parseUploadTicketRequest(body: unknown, kinds: readonly string[]): UploadTicketRequest {
+  const object = asObject(body);
+  rejectUnknown(object, ['documentKind', 'fileName']);
+
+  const documentKind = requiredString(object, 'documentKind', 'DOCUMENT_KIND_REQUIRED');
+  if (!kinds.includes(documentKind)) {
+    unprocessable('DOCUMENT_KIND_INVALID', `documentKind must be one of: ${kinds.join(', ')}`);
+  }
+  const fileName = requiredString(object, 'fileName', 'DOCUMENT_FILE_NAME_REQUIRED');
+
+  return { documentKind, fileName };
+}
+
 export interface VehicleSubmission {
   vehicleType: string;
   plateText: string;
@@ -264,6 +283,8 @@ export interface DocumentSummary {
   contentSha256: string;
   mimeType: string;
   uploadedAt: string;
+  /** The real digest check: verified, mismatch, missing or unavailable. */
+  verification?: 'verified' | 'mismatch' | 'missing' | 'unavailable';
 }
 
 export interface VehicleSummary {
@@ -289,8 +310,19 @@ const VEHICLE_COLUMNS =
   'id, vehicle_type, vehicle_status, plate_text, vehicle_documents_verified, capacity_kg, make, model_name';
 
 export class RegistrationService {
+  constructor(
+    // The backend storage client (service role). It is used for exactly two
+    // things: minting a short-lived upload URL for one owned path, and
+    // re-hashing the uploaded bytes after the metadata row is recorded.
+    // Every row-level decision still runs on the caller's own client.
+    private readonly storage: { create(): SupabaseClient | null } = { create: () => null },
+  ) {}
+
+  storageClient(): SupabaseClient | null {
+    return this.storage.create();
+  }
   /** The caller must be an active driver; the row is read, never the token. */
-  private async assertDriver(client: SupabaseClient, userId: string): Promise<UserRow> {
+  async assertDriver(client: SupabaseClient, userId: string): Promise<UserRow> {
     const { data, error } = await client
       .from('users')
       .select('id, role, role_status, phone')
@@ -471,7 +503,11 @@ export class RegistrationService {
       throw inserted.error;
     }
 
-    return toDocument(inserted.data as Record<string, unknown>);
+    // The bytes were uploaded to the signed path before this row arrived; the
+    // real digest is checked against the one the client attested.
+    const verification = await verifyUploadedDocument(this, document.storageKey, document.contentSha256);
+
+    return { ...toDocument(inserted.data as Record<string, unknown>), verification };
   }
 
   async addVehicle(
@@ -562,7 +598,9 @@ export class RegistrationService {
     // state the update policy allows (pending_docs).
     await client.from('vehicles').update({ vehicle_status: 'under_review' }).eq('id', vehicleId).eq('vehicle_status', 'pending_docs');
 
-    return toDocument(inserted.data as Record<string, unknown>);
+    const verification = await verifyUploadedDocument(this, document.storageKey, document.contentSha256);
+
+    return { ...toDocument(inserted.data as Record<string, unknown>), verification };
   }
 }
 
@@ -575,4 +613,102 @@ function toDocument(row: Record<string, unknown>): DocumentSummary {
     mimeType: String(row['mime_type']),
     uploadedAt: String(row['uploaded_at']),
   };
+}
+
+/* --- storage -------------------------------------------------------------- */
+
+export interface UploadTicket {
+  /** The exact object path; the metadata row must carry it as storageKey. */
+  storageKey: string;
+  /** Short-lived signed URL the app PUTs the file bytes to. */
+  uploadUrl: string;
+  expiresInSeconds: number;
+}
+
+const UPLOAD_URL_TTL_SECONDS = 600;
+
+/**
+ * Mints a signed upload URL for one document path.
+ *
+ * The caller is the owner of the kyc row or the vehicle, so the path is
+ * `<caller uuid>/<kind>/<random>` and the storage policy for that prefix is
+ * the caller's own. The bucket is private; the URL is the only way in and it
+ * expires.
+ */
+export async function createUploadTicket(
+  service: RegistrationService,
+  client: SupabaseClient,
+  userId: string,
+  target: { kycId: string } | { vehicleId: string },
+  kind: string,
+  fileName: string,
+): Promise<UploadTicket> {
+  await service.assertDriver(client, userId);
+
+  if ('kycId' in target) {
+    const owned = await client.from('kyc_records').select('id').eq('id', target.kycId).eq('user_id', userId).maybeSingle();
+    if (owned.error !== null) {
+      throw owned.error;
+    }
+    if (owned.data === null) {
+      throw new NotFoundException({ statusCode: 404, code: 'KYC_NOT_FOUND', message: 'the kyc record does not exist or is not yours' });
+    }
+  } else {
+    const owned = await client.from('vehicles').select('id').eq('id', target.vehicleId).eq('owner_id', userId).maybeSingle();
+    if (owned.error !== null) {
+      throw owned.error;
+    }
+    if (owned.data === null) {
+      throw new NotFoundException({ statusCode: 404, code: 'VEHICLE_NOT_FOUND', message: 'the vehicle does not exist or is not yours' });
+    }
+  }
+
+  const storage = service.storageClient();
+  if (storage === null) {
+    throw new ForbiddenException({
+      statusCode: 503,
+      code: 'STORAGE_NOT_CONFIGURED',
+      message: 'document storage is not configured on this deployment',
+    });
+  }
+
+  // A safe file name: letters, digits, dot and dash only.
+  const safe = fileName.replace(/[^A-Za-z0-9.-]+/gu, '_').slice(0, 80) || 'document';
+  const storageKey = `${userId}/${kind}/${randomUUID()}-${safe}`;
+
+  const { data, error } = await storage.storage
+    .from('registration-documents')
+    .createSignedUploadUrl(storageKey, { upsert: false });
+
+  if (error !== null || data === null) {
+    throw error ?? new Error('the upload url could not be created');
+  }
+
+  return { storageKey, uploadUrl: data.signedUrl, expiresInSeconds: UPLOAD_URL_TTL_SECONDS };
+}
+
+/**
+ * Reads the object back and compares its real SHA-256 with the row's
+ * attested one. Called right after the metadata row is recorded; a mismatch
+ * is reported, never silently kept.
+ */
+export async function verifyUploadedDocument(
+  service: RegistrationService,
+  storageKey: string,
+  expectedSha256: string,
+): Promise<'verified' | 'mismatch' | 'missing' | 'unavailable'> {
+  const storage = service.storageClient();
+  if (storage === null) {
+    return 'unavailable';
+  }
+
+  const { data, error } = await storage.storage.from('registration-documents').download(storageKey);
+  if (error !== null || data === null) {
+    return 'missing';
+  }
+
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  const actual = createHash('sha256').update(bytes).digest('hex');
+
+  return actual === expectedSha256 ? 'verified' : 'mismatch';
 }

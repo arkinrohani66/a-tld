@@ -129,8 +129,12 @@ export function ProfileScreen({ context, onBack }: Props) {
     }
   }
 
-  /** Read the picked file, hash its real bytes, and send only the metadata. */
-  async function uploadDocument(path: string, kind: string): Promise<void> {
+  /**
+   * Pick a file, upload its bytes to the signed URL the API mints for this
+   * owner's path, then record the metadata row with the real SHA-256 of the
+   * same bytes. Nothing is sent before the upload succeeded.
+   */
+  async function uploadDocument(target: string, kind: string): Promise<void> {
     const picked = await DocumentPicker.getDocumentAsync({
       type: ['image/*', 'application/pdf'],
       copyToCacheDirectory: true,
@@ -148,16 +152,37 @@ export function ProfileScreen({ context, onBack }: Props) {
     const hash = Array.from(new Uint8Array(digest))
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
+    const mimeType = asset.mimeType ?? 'application/octet-stream';
 
-    await context.client.post(path, {
+    const ticket = await context.client.post<{
+      storageKey: string;
+      uploadUrl: string;
+      expiresInSeconds: number;
+    }>(`${target}/upload-url`, { documentKind: kind, fileName: asset.name });
+
+    const uploaded = await fetch(ticket.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': mimeType, 'x-upsert': 'false' },
+      body: bytes,
+    });
+    if (!uploaded.ok) {
+      throw new Error(`upload failed: ${uploaded.status}`);
+    }
+
+    const row = await context.client.post<{ verification?: string }>(target, {
       documentKind: kind,
-      // Opaque reference, namespaced by the owner id the server already knows.
-      storageKey: `registration/${context.me?.id ?? 'me'}/${asset.name}`,
+      storageKey: ticket.storageKey,
       contentSha256: hash,
-      mimeType: asset.mimeType ?? 'application/octet-stream',
+      mimeType,
     });
     await load();
-    setNotice(`مدرک ثبت شد (${KIND_LABELS[kind] ?? kind}).`);
+
+    const verified = row.verification === 'verified';
+    setNotice(
+      verified
+        ? `مدرک ثبت و محتوایش تأیید شد (${KIND_LABELS[kind] ?? kind}).`
+        : `مدرک ثبت شد اما محتوای فایل تأیید نشد (${row.verification ?? 'نامشخص'}).`,
+    );
   }
 
   const kycEditable =

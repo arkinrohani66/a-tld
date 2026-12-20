@@ -82,7 +82,13 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
       useFactory: () => new ServiceRoleClientFactory(process.env),
     },
     OutboxWorker,
-    RegistrationService,
+    {
+      // Only the storage side (signed upload URLs, re-hashing) uses the
+      // backend client; the row-level reads stay on the caller's client.
+      provide: RegistrationService,
+      useFactory: (clients: ServiceRoleClientFactory) => new RegistrationService(clients),
+      inject: [ServiceRoleClientFactory],
+    },
     {
       provide: APP_FILTER,
       useClass: DatabaseExceptionFilter,
