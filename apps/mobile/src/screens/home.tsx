@@ -15,9 +15,10 @@ import { formatIrr, formatLoadStatus } from '../format';
 import { LoadFormScreen } from './load-form';
 import { LoadDetailScreen } from './load-detail';
 import { OffersScreen } from './offers';
+import { ProfileScreen } from './profile';
 import { TripsScreen } from './trips';
 
-type Screen = 'home' | 'new-load' | 'loads-mine' | 'loads-matching' | 'offers' | 'trips' | 'detail';
+type Screen = 'home' | 'new-load' | 'loads-mine' | 'loads-matching' | 'offers' | 'trips' | 'detail' | 'profile';
 
 interface Props {
   context: AppContext;
@@ -144,6 +145,10 @@ export function HomeScreen({ context }: Props) {
     return <TripsScreen context={context} onBack={() => setActive('home')} />;
   }
 
+  if (active === 'profile') {
+    return <ProfileScreen context={context} onBack={() => setActive('home')} />;
+  }
+
   if (active === 'detail' && selectedLoad !== null) {
     return (
       <LoadDetailScreen
@@ -185,6 +190,9 @@ export function HomeScreen({ context }: Props) {
             <MenuRow title="پیشنهادهای من" body="پیشنهادهای ثبت‌شده" onPress={() => setActive('offers')} />
           </>
         )}
+        {isDriver ? (
+          <MenuRow title="مدارک من" body="احراز هویت، وسایل نقلیه و مدارک" onPress={() => setActive('profile')} />
+        ) : null}
       </View>
 
       <Pressable style={styles.signOut} onPress={context.signOut}>
