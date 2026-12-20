@@ -14,6 +14,7 @@ import { formatDateTime, formatTripStatus } from '../format';
 import { ShareLocationScreen } from './share-location';
 import { TrackTripScreen } from './track-trip';
 import { TripChatScreen } from './trip-chat';
+import { WaybillScreen } from './waybill';
 
 interface Props {
   context: AppContext;
@@ -24,7 +25,8 @@ type Mode =
   | { kind: 'list' }
   | { kind: 'share'; tripId: string }
   | { kind: 'track'; tripId: string }
-  | { kind: 'chat'; tripId: string };
+  | { kind: 'chat'; tripId: string }
+  | { kind: 'waybill'; tripId: string };
 
 /** The caller's trips; a driver can share their position, a shipper can watch it. */
 export function TripsScreen({ context, onBack }: Props) {
@@ -85,6 +87,16 @@ export function TripsScreen({ context, onBack }: Props) {
     );
   }
 
+  if (mode.kind === 'waybill') {
+    return (
+      <WaybillScreen
+        context={context}
+        tripId={mode.tripId}
+        onBack={() => setMode({ kind: 'list' })}
+      />
+    );
+  }
+
   return (
     <View style={styles.flex}>
       <View style={styles.header}>
@@ -128,6 +140,12 @@ export function TripsScreen({ context, onBack }: Props) {
                   onPress={() => setMode({ kind: 'chat', tripId: item.id })}
                 >
                   <Text style={styles.actionText}>گفتگو</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.action}
+                  onPress={() => setMode({ kind: 'waybill', tripId: item.id })}
+                >
+                  <Text style={styles.actionText}>بارنامه</Text>
                 </Pressable>
               </View>
             ) : null}

@@ -178,10 +178,35 @@ export function createApiClient(options: ApiClientOptions) {
     return (await response.json()) as T;
   }
 
+  /**
+   * One binary GET (the waybill PDF). The failure body is the same JSON as
+   * every other route, so an error is parsed and thrown exactly like above.
+   */
+  async function requestBytes(path: string): Promise<Uint8Array> {
+    const session = options.getSession();
+    const headers: Record<string, string> = { Accept: 'application/pdf' };
+    if (session !== null) {
+      headers.Authorization = `Bearer ${session.accessToken}`;
+    }
+
+    const response = await fetch(`${base}${path}`, { method: 'GET', headers });
+
+    if (!response.ok) {
+      const failure = await readFailure(response);
+      if (failure.statusCode === 401 && options.onUnauthorized) {
+        options.onUnauthorized();
+      }
+      throw new ApiError(failure);
+    }
+
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
   return {
     get: <T>(path: string) => request<T>('GET', path),
     post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
     patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
+    getBytes: (path: string) => requestBytes(path),
   };
 }
 

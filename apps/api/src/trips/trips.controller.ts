@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Query,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -49,6 +50,7 @@ import {
   parseTripId,
   parseTripStatusFilter,
 } from './trips.validation.js';
+import { buildWaybill } from './waybill.service.js';
 
 /**
  * Trip progress and document metadata, mounted under the `/api` prefix.
@@ -108,8 +110,29 @@ export class TripsController {
     return createDocument(client, tripId, payload, user.userId);
   }
 
-  @Post(':id/depart')
-  @HttpCode(200)
+  /**
+   * The internal waybill as a Persian PDF, assembled from rows the caller may
+   * already read. RLS is the access decision; a trip the caller cannot see is a
+   * 404 from the same body as every other trip route. The PDF content type is
+   * set on the stream itself, not as a route header, so an error response keeps
+   * its JSON body.
+   */
+  @Get(':id/waybill')
+  @UseGuards(SupabaseAuthGuard)
+  async waybill(
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Param('id') idParam: string,
+  ): Promise<StreamableFile> {
+    const tripId = parseTripId(idParam);
+    const { number, pdf } = await buildWaybill(client, tripId, new Date());
+
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: `inline; filename="${number}.pdf"`,
+    });
+  }
+
+  @Post(':id/depart')  @HttpCode(200)
   @UseGuards(SupabaseAuthGuard)
   async depart(
     @AuthenticatedSupabaseClient() client: SupabaseClient,

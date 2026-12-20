@@ -200,6 +200,9 @@ endpoint «رد» نگه داشته شد، چون دیتابیس خودش آن �
 | `GET` | `/api/trips/:id/documents` | فرادادهٔ مدارک یک سفر | `200 { items, limit, offset, hasMore }` | RLS `trips` + `shipment_documents` |
 | `POST` | `/api/trips/:id/documents` | ثبت فرادادهٔ یک مدرک | `201 DocumentDTO` | RLS `shipment_documents` و گاردهای #15/#16/#20 |
 | `POST` | `/api/trips/:id/depart` | شروع حرکت (`scheduled → en_route`) | `200 TripDTO` | گارد `trips`؛ فقط رانندهٔ همان سفر |
+| `GET` | `/api/trips/:id/waybill` | بارنامه داخلی PDF (فارسی، فونت جاسازی‌شده) | `200 application/pdf` | RLS `trips` + `loads`؛ همان دیدِ سفر |
+
+`GET /api/trips/:id/waybill` سند داخلی پلتفرم را از ردیف‌های همان سفر می‌سازد: طرفین (از `users` و `kyc_records`)، بار و مسیر (`loads`)، ناوگان (`offers` → `vehicles`)، کرایه و وزن‌های باسکول. هر خواندن با کلاینت خودِ فراخوان اجرا می‌شود؛ سفرِ نامرئی همان `404 TRIP_NOT_FOUND` را می‌دهد. این سند جایگزین بارنامهٔ رسمی شرکت حمل دارای مجوز نیست و خودِ آن را در پانویس هم می‌گوید. فونت Vazirmatn زیر `apps/api/assets/fonts` است و در Vercel با `includeFiles` همراه تابع می‌رود.
 
 `POST /api/trips/:id/depart` بدنه ندارد: بدنهٔ غایب یا `{}` پذیرفته می‌شود و هر فیلدی `422 READ_ONLY_FIELD`. تنها نوشتن، `trip_status = 'en_route'` است؛ `en_route_at` را دیتابیس مهر می‌زند. اگر نبود tare یا بارنامه مانع حرکت باشد، پاسخ `409` با کد اختصاصی است (جدول پایین)، نه یک `403` عمومی.
 
