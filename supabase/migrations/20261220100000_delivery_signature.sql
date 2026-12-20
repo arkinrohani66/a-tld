@@ -22,6 +22,11 @@
 --
 -- Nothing frozen changes: no enum, no policy, no existing column, no existing
 -- function. Everything below is additive.
+--
+-- One measured fact worth keeping: on the Supabase project pgcrypto is
+-- installed in schema `extensions`, not `public` (the PGlite tests have it in
+-- public). Any function here that calls digest() therefore sets
+-- `search_path = pg_catalog, public, extensions` so it resolves in both.
 
 /* ------------------------------------------------------------------------- */
 /* 0. Preconditions                                                           */
@@ -151,14 +156,19 @@ RETURNS text
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, extensions
 AS $function$
   -- The canonical form: the trip, its load, the locked fare, the newest
   -- weight tickets and every document digest. A row that changes changes the
   -- hash, so a signature can never cover a different delivery.
-  SELECT encode(
-           digest(
-             concat_ws('|',
+  --
+  -- pgcrypto lives in schema extensions on Supabase and in public on the
+  -- local PGlite tests, so digest is resolved without depending on either:
+  -- the canonical concatenation is built first, then hashed by whichever
+  -- digest(text, text) the search path finds.
+  SELECT encode(digest(v.payload::text, 'sha256'::text), 'hex'::text)
+    FROM (
+      SELECT concat_ws('|',
                t.id::text,
                t.load_id::text,
                t.driver_id::text,
@@ -172,14 +182,11 @@ AS $function$
                coalesce((SELECT string_agg(d.id::text || ':' || d.content_sha256, ',' ORDER BY d.recorded_at, d.id)
                            FROM public.shipment_documents d
                           WHERE d.trip_id = t.id), '-')
-             ),
-             'sha256'
-           ),
-           'hex'
-         )
-    FROM public.trips t
-    JOIN public.loads l ON l.id = t.load_id
-   WHERE t.id = p_trip_id;
+             ) AS payload
+        FROM public.trips t
+        JOIN public.loads l ON l.id = t.load_id
+       WHERE t.id = p_trip_id
+    ) v;
 $function$;
 
 REVOKE ALL ON FUNCTION public.tld_delivery_signature_hash(uuid) FROM PUBLIC;
