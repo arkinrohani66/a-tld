@@ -23,12 +23,15 @@ import {
   createConfirmation,
   createRuling,
   getDeliveryStatus,
+  issueDeliveryChallenge,
+  signDelivery,
 } from './delivery.service.js';
 import {
   ARBITRATION_DECISIONS,
   parseCompleteBody,
   parseCreateConfirmation,
   parseCreateRuling,
+  parseCreateSignature,
   parseTripId,
 } from './delivery.validation.js';
 
@@ -690,5 +693,77 @@ describe('routes', () => {
       .get('/api/trips/not-a-uuid/delivery')
       .set('Authorization', `Bearer ${TOKEN}`)
       .expect(400);
+  });
+});
+
+/* The digital signature */
+
+describe('signature', () => {
+  const CHALLENGE_ID = '66666666-6666-4666-8666-666666666666';
+
+  test('the signature body is only the challenge and the decision', () => {
+    assert.deepEqual(parseCreateSignature({ challengeId: CHALLENGE_ID, decision: 'accepted' }), {
+      challengeId: CHALLENGE_ID,
+      decision: 'accepted',
+    });
+
+    assert.throws(() => parseCreateSignature({ decision: 'accepted' }), BadRequestException);
+    assert.throws(
+      () => parseCreateSignature({ challengeId: 'not-a-uuid', decision: 'accepted' }),
+      BadRequestException,
+    );
+    assert.throws(
+      () => parseCreateSignature({ challengeId: CHALLENGE_ID, decision: 'maybe' }),
+      BadRequestException,
+    );
+    // A client may never supply the hash: the database derives it.
+    assert.throws(
+      () => parseCreateSignature({ challengeId: CHALLENGE_ID, decision: 'accepted', contentHash: HASH }),
+      BadRequestException,
+    );
+  });
+
+  test('issuing calls the challenge RPC with a five minute ttl and shapes the answer', async () => {
+    state.rpc = () => ({
+      data: {
+        id: CHALLENGE_ID,
+        trip_id: TRIP_ID,
+        content_hash: HASH,
+        expires_at: '2026-12-20T10:05:00Z',
+      },
+      error: null,
+    });
+
+    const result = await issueDeliveryChallenge(fakeClient, TRIP_ID);
+
+    assert.deepEqual(rpcCalls[0], {
+      name: 'tld_delivery_challenge_issue',
+      args: { p_trip_id: TRIP_ID, p_ttl_seconds: 300 },
+    });
+    assert.equal(result.challengeId, CHALLENGE_ID);
+    assert.equal(result.contentHash, HASH);
+  });
+
+  test('signing calls the sign RPC and returns the confirmation', async () => {
+    state.rpc = () => ({ data: CONFIRMATION_ROW, error: null });
+
+    const result = await signDelivery(fakeClient, TRIP_ID, {
+      challengeId: CHALLENGE_ID,
+      decision: 'accepted',
+    });
+
+    assert.deepEqual(rpcCalls[0], {
+      name: 'tld_delivery_sign',
+      args: { p_trip_id: TRIP_ID, p_challenge_id: CHALLENGE_ID, p_decision: 'accepted' },
+    });
+    assert.equal(result.tripId, TRIP_ID);
+  });
+
+  test('a sign RPC that answers nothing is a 404', async () => {
+    state.rpc = () => ({ data: null, error: null });
+    await assert.rejects(
+      signDelivery(fakeClient, TRIP_ID, { challengeId: CHALLENGE_ID, decision: 'accepted' }),
+      (error: { status?: number }) => error.status === 404,
+    );
   });
 });

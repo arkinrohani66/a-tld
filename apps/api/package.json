@@ -8,8 +8,9 @@
   "main": "dist/main.js",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').cpSync('assets','dist/assets',{recursive:true})\"",
     "start": "node dist/main.js",
+    "start:outbox": "node dist/outbox/outbox.worker.entry.js",
     "test": "tsx --test \"src/**/*.spec.ts\"",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
@@ -20,11 +21,18 @@
     "@nestjs/platform-express": "12.6.3",
     "@supabase/supabase-js": "2.120.0",
     "@tld/contracts": "0.1.0",
+    "arabic-persian-reshaper": "1.0.1",
+    "bidi-js": "1.0.3",
+    "jose": "6.3.1",
+    "pdfkit": "0.17.2",
+    "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
   },
   "devDependencies": {
     "@nestjs/testing": "12.6.3",
+    "@types/pdfkit": "0.17.5",
+    "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
     "supertest": "7.3.2"
   },

@@ -16,6 +16,8 @@ import { PlatformConfigModule } from './config/config.module.js';
 import { DisputesModule } from './disputes/disputes.module.js';
 import { FinanceModule } from './finance/finance.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+
+import { RegistrationService } from './registration/registration.service.js';
 import { StaffModule } from './staff/staff.controller.js';
 import { TripsController } from './trips/trips.controller.js';
 import { SupabaseAuthGuard } from './auth/supabase-auth.guard.js';
@@ -23,6 +25,10 @@ import { OutboxWorker } from './outbox/outbox.worker.js';
 import { ServiceRoleClientFactory } from './supabase/service-role.factory.js';
 import { OtpController } from './auth/otp.controller.js';
 import { OtpService } from './auth/otp.service.js';
+import { OtpProofService } from './auth/otp-proof.service.js';
+import { SelfHostedOtpService } from './auth/selfhosted-otp.service.js';
+import { OtpHookController } from './auth/otp-hook.controller.js';
+import { SmsGateway } from './auth/sms.gateway.js';
 import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
 
 @Module({
@@ -43,6 +49,7 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
     ContractsController,
     MeController,
     OtpController,
+    OtpHookController,
     LoadsController,
     OffersController,
     TripsController,
@@ -58,11 +65,30 @@ import { SupabaseClientFactory } from './supabase/supabase-client.factory.js';
     },
     SupabaseAuthGuard,
     OtpService,
+    OtpProofService,
+    {
+      // Always provided; it is in charge only when AUTH_MODE=selfhosted, in
+      // which case the internal OTP flow replaces Supabase Auth's phone OTP.
+      provide: SelfHostedOtpService,
+      useFactory: (sms: SmsGateway) => new SelfHostedOtpService(sms, process.env),
+      inject: [SmsGateway],
+    },
+    {
+      provide: SmsGateway,
+      useFactory: () => new SmsGateway(process.env),
+    },
     {
       provide: ServiceRoleClientFactory,
       useFactory: () => new ServiceRoleClientFactory(process.env),
     },
     OutboxWorker,
+    {
+      // Only the storage side (signed upload URLs, re-hashing) uses the
+      // backend client; the row-level reads stay on the caller's client.
+      provide: RegistrationService,
+      useFactory: (clients: ServiceRoleClientFactory) => new RegistrationService(clients),
+      inject: [ServiceRoleClientFactory],
+    },
     {
       provide: APP_FILTER,
       useClass: DatabaseExceptionFilter,

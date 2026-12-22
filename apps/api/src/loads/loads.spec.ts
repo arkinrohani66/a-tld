@@ -207,12 +207,13 @@ const ENDPOINTS = [
   { method: 'post' as const, path: '/api/loads' },
   { method: 'get' as const, path: '/api/loads/mine' },
   { method: 'get' as const, path: '/api/loads/matching' },
+  { method: 'get' as const, path: '/api/loads/pricing-suggestion' },
   { method: 'get' as const, path: `/api/loads/${LOAD_ID}` },
   { method: 'patch' as const, path: `/api/loads/${LOAD_ID}` },
   { method: 'post' as const, path: `/api/loads/${LOAD_ID}/publish` },
 ];
 
-test('all six load endpoints answer 401 without a token and create no client', async () => {
+test('all seven load endpoints answer 401 without a token and create no client', async () => {
   for (const endpoint of ENDPOINTS) {
     const response = await request(app.getHttpServer())[endpoint.method](endpoint.path).send({});
 
@@ -542,4 +543,60 @@ test('the matching scan is bounded even when nothing matches', async () => {
     rpcCalls.filter((call) => call.name === 'tld_offer_matching_violation').length <= 100,
     'one request never asks the database rule about more than the scan window',
   );
+});
+
+test('the pricing suggestion is deterministic and needs no database call', async () => {
+  const response = await request(app.getHttpServer())
+    .get('/api/loads/pricing-suggestion?pickupProvince=tehran&deliveryProvince=tabriz&weightKg=12000')
+    .set('Authorization', `Bearer ${TOKEN}`)
+    .expect(200);
+
+  assert.ok(typeof response.body.distanceKm === 'number');
+  assert.match(response.body.suggestion.amount as string, /^\d+$/u, 'money leaves as a canonical string');
+  assert.equal(response.body.suggestion.currency, 'irr');
+  assert.deepEqual(calls, [], 'pricing reads no table');
+
+  const again = await request(app.getHttpServer())
+    .get('/api/loads/pricing-suggestion?pickupProvince=tehran&deliveryProvince=tabriz&weightKg=12000')
+    .set('Authorization', `Bearer ${TOKEN}`)
+    .expect(200);
+
+  assert.equal(again.body.suggestion.amount, response.body.suggestion.amount);
+});
+
+test('an unknown province answers no suggestion instead of a wrong one', async () => {
+  const response = await request(app.getHttpServer())
+    .get('/api/loads/pricing-suggestion?pickupProvince=tehran&deliveryProvince=atlantis')
+    .set('Authorization', `Bearer ${TOKEN}`)
+    .expect(200);
+
+  assert.equal(response.body.distanceKm, null);
+  assert.equal(response.body.suggestion, null);
+  assert.equal(response.body.reason, 'DISTANCE_UNKNOWN');
+});
+
+test('Persian province names give the same suggestion as the English ones', async () => {
+  const english = await request(app.getHttpServer())
+    .get('/api/loads/pricing-suggestion?pickupProvince=tehran&deliveryProvince=tabriz&weightKg=12000')
+    .set('Authorization', `Bearer ${TOKEN}`)
+    .expect(200);
+
+  const persian = await request(app.getHttpServer())
+    .get('/api/loads/pricing-suggestion?pickupProvince=%D8%AA%D9%87%D8%B1%D8%A7%D9%86&deliveryProvince=%D8%AA%D8%A8%D8%B1%DB%8C%D8%B2&weightKg=12000')
+    .set('Authorization', `Bearer ${TOKEN}`)
+    .expect(200);
+
+  assert.equal(persian.body.distanceKm, english.body.distanceKm);
+  assert.equal(persian.body.suggestion.amount, english.body.suggestion.amount);
+  assert.equal(persian.body.reason, null);
+});
+
+test('a non-positive weight is refused before any database call', async () => {
+  const response = await request(app.getHttpServer())
+    .get('/api/loads/pricing-suggestion?pickupProvince=tehran&deliveryProvince=tabriz&weightKg=0')
+    .set('Authorization', `Bearer ${TOKEN}`)
+    .expect(422);
+
+  assert.equal(response.body.code, 'VALIDATION_ERROR');
+  assert.deepEqual(calls, []);
 });

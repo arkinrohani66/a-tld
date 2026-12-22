@@ -592,7 +592,7 @@ test('applications hold no env files, secrets or committed build output', () => 
   }
 });
 
-test('.env.example keeps the 14 documented names and the 4000 API port', () => {
+test('.env.example keeps the 19 documented names and the 4000 API port', () => {
   const env = readText('.env.example');
   const names = env
     .split('\n')
@@ -600,7 +600,7 @@ test('.env.example keeps the 14 documented names and the 4000 API port', () => {
     .filter((line) => /^[A-Z0-9_]+=/u.test(line))
     .map((line) => line.slice(0, line.indexOf('=')));
 
-  assert.equal(names.length, 14, '.env.example must keep exactly 14 variables');
+  assert.equal(names.length, 19, '.env.example must keep exactly 19 variables');
   assert.match(env, /^API_PORT=4000$/mu, '.env.example must default API_PORT to 4000');
   assert.ok(
     names.includes('API_PREFIX') && names.includes('API_PORT'),

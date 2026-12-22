@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, Param, Patch, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Module, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { AuthenticatedSupabaseClient, CurrentUser } from '../auth/current-user.decorator.js';
@@ -16,6 +16,16 @@ import {
   type KycQueueRow,
   type ReviewEventRow,
 } from './staff.service.js';
+import {
+  StaffOversightService,
+  assertPageLimit,
+  type AuditRow,
+  type LoadRow,
+  type LiveTripRow,
+  type NotificationRow,
+  type TripRow,
+  type UserRow,
+} from './staff-oversight.service.js';
 
 const KYC_DECISIONS: readonly string[] = ['approved', 'rejected'];
 const FLEET_DECISIONS: readonly string[] = ['approved', 'needs_changes'];
@@ -33,7 +43,10 @@ interface DecisionBody {
 @Controller('staff')
 @UseGuards(SupabaseAuthGuard)
 export class StaffController {
-  constructor(private readonly staff: StaffService) {}
+  constructor(
+    private readonly staff: StaffService,
+    private readonly oversight: StaffOversightService,
+  ) {}
 
   @Get('kyc')
   async kycQueue(
@@ -117,6 +130,69 @@ export class StaffController {
     await this.staff.assertReviewer(client, user.userId);
     return { items: await this.staff.listTrail(client) };
   }
+
+  /* ------------------- oversight: read-only, any staff role ------------------ */
+
+  @Get('users')
+  async users(
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Query('limit') limit: unknown,
+  ): Promise<{ items: UserRow[] }> {
+    await this.oversight.assertStaff(client, user.userId);
+    return this.oversight.listUsers(client, assertPageLimit(limit));
+  }
+
+  @Get('loads')
+  async loads(
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Query('limit') limit: unknown,
+  ): Promise<{ items: LoadRow[] }> {
+    await this.oversight.assertStaff(client, user.userId);
+    return this.oversight.listLoads(client, assertPageLimit(limit));
+  }
+
+  @Get('trips')
+  async tripsOversight(
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Query('limit') limit: unknown,
+  ): Promise<{ items: TripRow[] }> {
+    await this.oversight.assertStaff(client, user.userId);
+    return this.oversight.listTrips(client, assertPageLimit(limit));
+  }
+
+  /** Active trips with their newest position, for the live map. */
+  @Get('trips/live')
+  async liveTrips(
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Query('limit') limit: unknown,
+  ): Promise<{ items: LiveTripRow[] }> {
+    await this.oversight.assertStaff(client, user.userId);
+    return this.oversight.listLiveTrips(client, assertPageLimit(limit));
+  }
+
+  @Get('audit')
+  async audit(
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Query('limit') limit: unknown,
+  ): Promise<{ items: AuditRow[] }> {
+    await this.oversight.assertStaff(client, user.userId);
+    return this.oversight.listAudit(client, assertPageLimit(limit));
+  }
+
+  @Get('notifications')
+  async notificationsFeed(
+    @CurrentUser() user: AuthenticatedUser,
+    @AuthenticatedSupabaseClient() client: SupabaseClient,
+    @Query('limit') limit: unknown,
+  ): Promise<{ items: NotificationRow[] }> {
+    await this.oversight.assertStaff(client, user.userId);
+    return this.oversight.listNotifications(client, assertPageLimit(limit));
+  }
 }
 
 /**
@@ -127,6 +203,7 @@ export class StaffController {
   controllers: [StaffController],
   providers: [
     StaffService,
+    StaffOversightService,
     {
       provide: SupabaseClientFactory,
       useFactory: () => new SupabaseClientFactory(process.env),

@@ -1,0 +1,74 @@
+# The self-hosted TLD stack on one VPS (Abr Arvan):
+#
+#   postgres   PostgreSQL 16 with the auth bootstrap applied at first start
+#   postgrest  PostgREST in front of public schema (the "Supabase REST" role)
+#   api        the NestJS API (OTP service, business endpoints)
+#   nginx      TLS termination (add after the domain points here)
+#
+# The values come from .env in this directory (copy .env.example there and
+# fill it; it is never committed).
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tld
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: tld
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Applied in name order on an empty data directory only.
+      - ./supabase/selfhost:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tld -d tld"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  postgrest:
+    image: postgrest/postgrest:v12.2.12
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${AUTHENTICATOR_PASSWORD:?set AUTHENTICATOR_PASSWORD}@postgres:5432/tld
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${SUPABASE_JWT_SECRET:?set SUPABASE_JWT_SECRET}
+      PGRST_JWT_AUD: authenticated
+    # Not published: only the API talks to it.
+    expose:
+      - "3000"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_PORT: "4000"
+      API_PREFIX: /api
+      # Self-hosted auth: the internal OTP service replaces Supabase Auth.
+      AUTH_MODE: selfhosted
+      DATABASE_URL: postgres://tld:${POSTGRES_PASSWORD}@postgres:5432/tld
+      DIRECT_DATABASE_URL: postgres://tld:${POSTGRES_PASSWORD}@postgres:5432/tld
+      # The API talks to PostgREST as if it were Supabase.
+      SUPABASE_URL: http://postgrest:3000
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?set SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?set SUPABASE_SERVICE_ROLE_KEY}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:?set SUPABASE_JWT_SECRET}
+      SMS_PROVIDER_TOKEN: ${SMS_PROVIDER_TOKEN:?set SMS_PROVIDER_TOKEN}
+      SMS_OTP_TEMPLATE_ID: ${SMS_OTP_TEMPLATE_ID:-1}
+      OUTBOX_WORKER_ENABLED: "true"
+      OUTBOX_WORKER_INTERVAL_MS: "5000"
+    ports:
+      - "127.0.0.1:4000:4000"
+
+volumes:
+  pgdata:

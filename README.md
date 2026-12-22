@@ -2,9 +2,9 @@
 
 Monorepo پلتفرم حمل‌ونقل جاده‌ای بار سنگین TLD برای ایران.
 
-**وضعیت: فاز ۴-C بسته شده.** TLD یک پلتفرم حمل‌ونقل جاده‌ای بار سنگین برای ایران است. پایگاه داده ۲۸ Migration دارد (#1–#28): هویت، KYC، ناوگان، بار، پیشنهاد، سفر، Escrow، دفتر کل، مدارک سفر، تسویه PSP، بازبینی کارکنان، تنظیمات پلتفرم، دادرسی اختلاف و لایه خواندن مالی. API (auth، loads، offers، trips، payments، delivery، staff، config، disputes، finance) و پنل مدیریت (kyc، fleet، reviews، config، disputes، finance، contracts) به همین قابلیت‌ها وصل شده‌اند.
+**وضعیت: فاز ۱۲ بسته شده.** TLD یک پلتفرم حمل‌ونقل جاده‌ای بار سنگین برای ایران است. پایگاه داده ۳۸ Migration دارد (#1–#38): هویت، KYC، ناوگان، بار، پیشنهاد، سفر، Escrow، دفتر کل، مدارک سفر، تسویه PSP، بازبینی کارکنان، تنظیمات پلتفرم، دادرسی اختلاف، لایه خواندن مالی، audit، اعلان و Outbox، مکان سفر، چت سفر، تخصیص خودکار بار، سند تحویل با OTP و اسناد ثبت‌نام. API (auth، loads، offers، trips، payments، delivery، staff، config، disputes، finance، notifications، registration) و پنل مدیریت (kyc، fleet، reviews، config، disputes، finance، contracts) به همین قابلیت‌ها وصل شده‌اند. ورود پیامکی با hook فراهم‌کنندهٔ s.api.ir وصل است و worker صف Outbox به‌صورت سرویس همیشه‌روشن جدا اجرا می‌شود.
 
-**باز مانده:** جدول audit و اتصال OTP به سرویس پیامک (فاز ۳)، اعلان و الگوی Outbox (فاز ۹)، اپ Android (فاز ۱۲)، آزمون E2E و محیط‌های staging/production (فاز ۱۳). ردیابی زنده موقعیت و نقش «شرکت صاحب بار» خارج از دامنه MVP هستند (`docs/product/scope.md`). **گام بعدی:** اعلان و Outbox — نگاه کنید به `docs/ops/phase-roadmap.md`.
+**باز مانده:** محیط‌های staging/production و تکمیل آزمون سرتاسری (فاز ۱۳)؛ ردیابی زنده موقعیت و نقش «شرکت صاحب بار» خارج از دامنه MVP هستند (`docs/product/scope.md`). **گام بعدی:** فاز ۱۳ — نگاه کنید به `docs/ops/phase-roadmap.md`.
 
 ## پیش‌نیازها
 
@@ -47,6 +47,17 @@ npm run dev --workspace @tld/admin   # پنل روی http://localhost:3001
 - پنل: `/`، `/login`، `/contracts`، `/kyc`، `/fleet`، `/reviews`، `/config`، `/disputes`، `/finance` و `/api/health`
 
 هیچ کدام از این سرویس‌ها مستقیماً به دیتابیس یا Supabase وصل نمی‌شوند؛ پنل از طریق مسیرهای `app/api/*` و API صحبت می‌کند.
+
+## محیط‌های منتشرشده (Vercel)
+
+| بخش | آدرس | توضیح |
+| --- | --- | --- |
+| API | https://tld-api.vercel.app | NestJS روی Vercel؛ `GET /api/health` |
+| پنل مدیریت | https://admin-nu-cyan-14.vercel.app | Next.js؛ متغیر `TLD_API_BASE_URL` به API بالا |
+| سایت معرفی | https://site-peach-phi-44.vercel.app | Persian RTL marketing site (CSS 3D) |
+| دیتابیس | tumdilfrsrhpywzfidoi.supabase.co | ۳۵ Migration اعمال‌شده |
+
+در محیط Vercel، `OUTBOX_WORKER_ENABLED=false` است: تابع serverless فرایند دائمی ندارد و حلقهٔ worker باید در یک سرویس همیشه‌روشن جدا اجرا شود.
 
 ## اسکریپت‌ها
 

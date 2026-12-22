@@ -14,6 +14,7 @@
     "packages/*",
     "apps/api",
     "apps/admin",
+    "apps/site",
     "apps/mobile",
     "apps/admin-mobile"
   ],
@@ -34,7 +35,9 @@
     "test:api": "npm run test --workspace @tld/api",
     "test:admin": "npm run test --workspace @tld/admin",
     "test:monorepo": "tsx --test tests/monorepo/structure.test.ts",
-    "test:db": "tsx --test --test-concurrency=1 supabase/tests/0[1-7]*.test.ts && tsx --test --test-concurrency=1 supabase/tests/0[89]*.test.ts supabase/tests/[12]*.test.ts",
+    "test:e2e": "cd tests/e2e && tsx --test --test-concurrency=1 *.e2e.test.ts",
+    "lint:e2e": "tsc -p tests/e2e/tsconfig.json --noEmit",
+    "test:db": "tsx --test --test-concurrency=1 supabase/tests/0[1-7]*.test.ts && tsx --test --test-concurrency=1 supabase/tests/0[89]*.test.ts supabase/tests/[123]*.test.ts",
     "test": "npm run test:contracts && npm run test:contracts:domain && npm run test:api && npm run test:admin && npm run test:monorepo && npm run test:db",
     "verify": "npm run clean && npm run build && npm run lint && npm test"
   },

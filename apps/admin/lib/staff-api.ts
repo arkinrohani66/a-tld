@@ -118,6 +118,15 @@ export function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status;
 }
 
+/** Groups the digits of a canonical integer string and appends «ریال». */
+export function formatIrr(amount: string): string {
+  const digits = amount.replace(/[^0-9]/g, '');
+  if (digits === '') {
+    return '—';
+  }
+  return `${faNumber(digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','))} ریال`;
+}
+
 /** The signed-in role, read from the API; an empty string when the token is unusable. */
 export async function currentRole(token: string): Promise<string> {
   try {

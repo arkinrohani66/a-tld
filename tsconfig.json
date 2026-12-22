@@ -19,6 +19,7 @@
     "generated",
     "**/generated",
     "coverage",
-    "**/*.tsbuildinfo"
+    "**/*.tsbuildinfo",
+    "tests/e2e"
   ]
 }

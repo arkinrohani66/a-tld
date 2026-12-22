@@ -1,0 +1,76 @@
+name: e2e-platform
+
+on:
+  workflow_dispatch:
+    # Manual trigger for local dev or emergency re-runs.
+  push:
+    branches: [main]
+    # Re-run E2E whenever the monorepo-validate passes.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TLD_E2E: '1'
+  # INTEGRATIONS_MODE=sandbox keeps the OTP hook local (no real SMS),
+  # so the OTP verify step in the E2E suite must use the Supabase
+  # built-in code flow rather than the SMS hook. Switch to 'production'
+  # on a project whose hook secret is wired to s.api.ir.
+  INTEGRATIONS_MODE: sandbox
+
+jobs:
+  e2e:
+    name: platform core path
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run E2E suite
+        run: npm run test:e2e
+        env:
+          SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
+
+  lint-e2e:
+    name: type-check E2E suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check E2E
+        run: npm run lint:e2e

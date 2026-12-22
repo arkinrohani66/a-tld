@@ -27,6 +27,7 @@ import {
   parseUpdateLoad,
   type LoadWritePayload,
 } from './loads.validation.js';
+import { estimateRoadDistanceKm, suggestFare } from '@tld/contracts';
 
 export const LOAD_NOT_FOUND = 'LOAD_NOT_FOUND';
 export const VEHICLE_NOT_FOUND = 'VEHICLE_NOT_FOUND';
@@ -46,13 +47,23 @@ export interface MatchingLoadsResponse {
   nextOffset: number | null;
 }
 
+export interface PricingSuggestionResponse {
+  distanceKm: number | null;
+  suggestion: {
+    amount: string;
+    currency: string;
+    factors: ReadonlyArray<{ code: string; label: string; percent: number }>;
+  } | null;
+  /** Why there is no suggestion; `DISTANCE_UNKNOWN` when a province is not on the map. */
+  reason: 'DISTANCE_UNKNOWN' | null;
+}
+
 /** How many candidate loads one matching request may inspect. */
 const MATCHING_SCAN_WINDOW = 100;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
-function requireUuid(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
+function requireUuid(value: unknown, field: string): string {  if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
     throw new UnprocessableEntityException({
       code: 'VALIDATION_ERROR',
       message: `${field} must be a UUID`,
@@ -65,6 +76,41 @@ function requireUuid(value: unknown, field: string): string {
 
 function optionalUuid(value: unknown, field: string): string | null {
   return value === undefined || value === null || value === '' ? null : requireUuid(value, field);
+}
+
+/** A province name from the query string; an unknown one yields no distance. */
+function optionalProvince(value: unknown, field: string): string {
+  if (value === undefined || value === null) {
+    return '';
+  }
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new UnprocessableEntityException({
+      code: 'VALIDATION_ERROR',
+      message: `${field} must be a non-empty string`,
+      field,
+    });
+  }
+
+  return value.trim();
+}
+
+/** An optional positive weight in kilograms. */
+function optionalWeight(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+
+  const parsed = Number(value);
+
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new UnprocessableEntityException({
+      code: 'VALIDATION_ERROR',
+      message: 'weightKg must be a positive number',
+      field: 'weightKg',
+    });
+  }
+
+  return parsed;
 }
 
 @Controller('loads')
@@ -263,6 +309,47 @@ export class LoadsController {
     }
 
     return { items, limit: page.limit, nextOffset };
+  }
+
+  /**
+   * A deterministic fare suggestion for a draft or a form being filled in:
+   * distance from the two provinces, weight, and the surcharge flags. The
+   * shipper may always override it, and a driver may bid under or over it.
+   *
+   * Declared before `@Get(':id')`: Nest matches routes in declaration order,
+   * so `:id` would otherwise swallow `pricing-suggestion` and reject it as a
+   * malformed UUID.
+   */
+  @Get('pricing-suggestion')
+  @UseGuards(SupabaseAuthGuard)
+  pricingSuggestion(@Query() query: Record<string, unknown>): PricingSuggestionResponse {
+    const pickupProvince = optionalProvince(query['pickupProvince'], 'pickupProvince');
+    const deliveryProvince = optionalProvince(query['deliveryProvince'], 'deliveryProvince');
+    const weightKg = optionalWeight(query['weightKg']);
+
+    const distanceKm = estimateRoadDistanceKm(pickupProvince, deliveryProvince);
+
+    if (distanceKm === null) {
+      return { distanceKm: null, suggestion: null, reason: 'DISTANCE_UNKNOWN' };
+    }
+
+    const suggestion = suggestFare({
+      distanceKm,
+      weightKg,
+      requiresRefrigeration: query['requiresRefrigeration'] === 'true',
+      isHazardous: query['isHazardous'] === 'true',
+      isOversized: query['isOversized'] === 'true',
+    });
+
+    return {
+      distanceKm,
+      suggestion: {
+        amount: suggestion.amount.amount.toString(),
+        currency: suggestion.amount.currency,
+        factors: suggestion.factors,
+      },
+      reason: null,
+    };
   }
 
   /** One load the caller may see. A load hidden by RLS is reported as absent. */

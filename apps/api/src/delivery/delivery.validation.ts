@@ -33,6 +33,37 @@ export const RULING_BODY_FIELDS: ReadonlySet<string> = new Set(['decision', 'rat
 
 export const CONFIRMATION_DECISIONS: readonly ConfirmationDecision[] = ['accepted', 'rejected'];
 
+export interface CreateSignaturePayload {
+  challengeId: string;
+  decision: ConfirmationDecision;
+}
+
+export const SIGNATURE_BODY_FIELDS: ReadonlySet<string> = new Set(['challengeId', 'decision']);
+
+/**
+ * The signature body is only the challenge and the decision. The content hash
+ * is not accepted from the caller: the database derives it itself, so a client
+ * can never sign bytes it chose.
+ */
+export function parseCreateSignature(body: unknown): CreateSignaturePayload {
+  const object = asObject(body);
+  rejectUnknownKeys(object, SIGNATURE_BODY_FIELDS);
+
+  const challengeId = object['challengeId'];
+  if (challengeId === undefined) {
+    badRequest('VALIDATION_MISSING_FIELD', 'challengeId is required');
+  }
+  if (typeof challengeId !== 'string' || !UUID_PATTERN.test(challengeId)) {
+    badRequest('VALIDATION_INVALID_UUID', 'challengeId must be a uuid');
+  }
+
+  if (!CONFIRMATION_DECISIONS.includes(object['decision'] as ConfirmationDecision)) {
+    badRequest('VALIDATION_INVALID_DECISION', 'decision must be accepted or rejected');
+  }
+
+  return { challengeId, decision: object['decision'] as ConfirmationDecision };
+}
+
 /** The labels `arbitration_rulings_ruling_check` accepts, mirrored exactly. */
 export const ARBITRATION_DECISIONS: readonly ArbitrationDecision[] = [
   'release_approved',

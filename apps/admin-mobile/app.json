@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "TLD Admin",
+    "slug": "tld-admin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ir.tldlogistics.admin"
+    },
+    "android": {
+      "package": "ir.tldlogistics.admin"
+    }
+  }
+}

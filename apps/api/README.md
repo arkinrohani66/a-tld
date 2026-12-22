@@ -25,6 +25,19 @@ npm run start --workspace @tld/api   # node dist/main.js
 
 اگر یکی از این‌ها نباشد، API پیش از گوش‌دادن به پورت با خطای `SupabaseConfigurationError` متوقف می‌شود و نام متغیر گم‌شده را می‌گوید؛ هیچ مقدار کلیدی در پیام خطا نوشته نمی‌شود. `SUPABASE_SERVICE_ROLE_KEY` در این پکیج خوانده نمی‌شود و نباید در API استفاده شود.
 
+### ارسال OTP پیامکی (hook)
+
+کد یک‌بارمصرف را Supabase Auth می‌سازد و بررسی می‌کند؛ API فقط آن را با درگاه پیامک (`s.api.ir`) می‌فرستد. endpoint: `POST /api/auth/otp-hook`. این تنظیمات فقط در محیط deployment (مثلاً Vercel) قرار می‌گیرند و در `.env.example` نیستند:
+
+| متغیر | کاربرد |
+| --- | --- |
+| `SMS_PROVIDER_TOKEN` | توکن درگاه پیامک (هرگز در مخزن نباشد) |
+| `SMS_PROVIDER_URL` | اختیاری؛ پیش‌فرض `https://s.api.ir/api/sw1/SmsOTP` |
+| `SMS_OTP_TEMPLATE_ID` | اختیاری؛ پیش‌فرض `1` |
+| `SEND_SMS_HOOK_SECRET` | همان secretی که Supabase Auth با آن امضای hook را می‌فرستد (فرمت `v1,whsec_...`) |
+
+در داشبورد Supabase: Authentication → Hooks → «Send SMS» را روی HTTP Hook با آدرس `https://tld-api.vercel.app/api/auth/otp-hook` بگذارید و همین secret را وارد کنید؛ همچنین ورود با شماره موبایل (Phone provider) باید روشن باشد.
+
 ## Endpointها
 
 - `GET /api/health` → `{ "status": "ok", "service": "tld-api", "phase": "0-B" }`
@@ -187,6 +200,9 @@ endpoint «رد» نگه داشته شد، چون دیتابیس خودش آن �
 | `GET` | `/api/trips/:id/documents` | فرادادهٔ مدارک یک سفر | `200 { items, limit, offset, hasMore }` | RLS `trips` + `shipment_documents` |
 | `POST` | `/api/trips/:id/documents` | ثبت فرادادهٔ یک مدرک | `201 DocumentDTO` | RLS `shipment_documents` و گاردهای #15/#16/#20 |
 | `POST` | `/api/trips/:id/depart` | شروع حرکت (`scheduled → en_route`) | `200 TripDTO` | گارد `trips`؛ فقط رانندهٔ همان سفر |
+| `GET` | `/api/trips/:id/waybill` | بارنامه داخلی PDF (فارسی، فونت جاسازی‌شده) | `200 application/pdf` | RLS `trips` + `loads`؛ همان دیدِ سفر |
+
+`GET /api/trips/:id/waybill` سند داخلی پلتفرم را از ردیف‌های همان سفر می‌سازد: طرفین (از `users` و `kyc_records`)، بار و مسیر (`loads`)، ناوگان (`offers` → `vehicles`)، کرایه و وزن‌های باسکول. هر خواندن با کلاینت خودِ فراخوان اجرا می‌شود؛ سفرِ نامرئی همان `404 TRIP_NOT_FOUND` را می‌دهد. این سند جایگزین بارنامهٔ رسمی شرکت حمل دارای مجوز نیست و خودِ آن را در پانویس هم می‌گوید. فونت Vazirmatn زیر `apps/api/assets/fonts` است و در Vercel با `includeFiles` همراه تابع می‌رود.
 
 `POST /api/trips/:id/depart` بدنه ندارد: بدنهٔ غایب یا `{}` پذیرفته می‌شود و هر فیلدی `422 READ_ONLY_FIELD`. تنها نوشتن، `trip_status = 'en_route'` است؛ `en_route_at` را دیتابیس مهر می‌زند. اگر نبود tare یا بارنامه مانع حرکت باشد، پاسخ `409` با کد اختصاصی است (جدول پایین)، نه یک `403` عمومی.
 
@@ -271,6 +287,10 @@ endpoint «رد» نگه داشته شد، چون دیتابیس خودش آن �
 | `POST /api/trips/:id/complete` | هیچ (بدنهٔ غیرخالی → ۴۲۲) | ۲۰۰ وضعیت تحویل |
 | `POST /api/trips/:id/arbitration` | `{ decision, rationale }` | ۲۰۱ `RulingDTO` |
 | `GET /api/trips/:id/delivery` | — | ۲۰۰ `DeliveryStatusDTO` |
+| `POST /api/trips/:id/signature-challenge` | هیچ | ۲۰۱ `{ challengeId, tripId, contentHash, expiresAt }` |
+| `POST /api/trips/:id/signature` | `{ challengeId, decision }` | ۲۰۱ `ConfirmationDTO` |
+
+**امضای دیجیتال تحویل (Migration #36):** سه گام. ۱) `signature-challenge` یک چالش یک‌بارمصرف ۵ دقیقه‌ای برای همان محتوای فعلی تحویل صادر می‌کند؛ فقط رانندهٔ سفر یا صاحب بار می‌تواند درخواست کند و هش محتوا را خود دیتابیس از ردیف‌ها می‌سازد (هیچ هشی از کلاینت پذیرفته نمی‌شود). ۲) کاربر با `POST /api/auth/otp/send` و `verify` هویت تلفنش را دوباره ثابت می‌کند؛ verify موفق یک ردیف اثبات تازه (تلفن + jti همان توکن) در `otp_signature_proofs` می‌نویسد. ۳) `signature` با `{ challengeId, decision }` امضا را ثبت می‌کند: دیتابیس هش را دوباره می‌سازد (اگر تحویل تغییر کرده باشد `40001` می‌دهد، نه امضای محتوای دیگر)، چالش را مصرف می‌کند و تأییدیهٔ فقط‌افزودنیِ پیوندخورده به چالش را می‌نویسد. `accepted` دروازهٔ آزادسازی کرایه را باز می‌کند؛ `rejected` سفر را به اختلاف می‌برد. بدون اثبات OTP تازه: `42501 a fresh otp verification is required to sign`.
 
 - `decision` در تأییدیه فقط `accepted` یا `rejected` است؛ `contentHash` و `documentHash` هش SHA-256 با ۶۴ کاراکتر hex کوچک‌اند.
 - `decision` در داوری دقیقاً برچسب‌های `arbitration_rulings_ruling_check` است: `release_approved`، `release_denied`، `kept_in_dispute`.
