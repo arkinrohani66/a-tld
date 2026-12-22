@@ -98,4 +98,18 @@ describe('province geography', () => {
   test('an unknown province gives no estimate rather than a wrong one', () => {
     assert.equal(estimateRoadDistanceKm('tehran', 'atlantis'), null);
   });
+
+  test('Persian province and capital names resolve to the same capitals', () => {
+    assert.deepEqual(provinceCapital('تهران'), provinceCapital('tehran'));
+    assert.deepEqual(provinceCapital('آذربایجان شرقی'), provinceCapital('tabriz'));
+    assert.deepEqual(provinceCapital('خرم آباد'), provinceCapital('khormabad'), 'spaces are ignored');
+    assert.deepEqual(provinceCapital('خرم‌آباد'), provinceCapital('khormabad'), 'the half-space is ignored');
+    assert.deepEqual(provinceCapital('خرمآباد'), provinceCapital('khormabad'), 'no space at all is fine');
+    assert.equal(
+      estimateRoadDistanceKm('تهران', 'تبریز'),
+      estimateRoadDistanceKm('tehran', 'tabriz'),
+      'a Persian pair gives the same estimate as the English one',
+    );
+    assert.equal(provinceCapital('استان ناموجود'), null);
+  });
 });

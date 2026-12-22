@@ -94,6 +94,44 @@ describe('outbox worker dispatch', () => {
     assert.equal(failedCall.args!['p_error'], 'unsupported outbox kind: sms');
   });
 
+  test('a load_match row (auto dispatch, Migration #35) becomes a notification', async () => {
+    const loadMatch: OutboxRow = {
+      ...ROW,
+      kind: 'load_match',
+      payload: {
+        body: 'بار جدیدی مناسب ناوگان شما منتشر شد.',
+        kind: 'load_match',
+        loadId: '00000000-0000-4000-8000-0000000000c1',
+      },
+    };
+    const { client, calls } = fakeClient({ claim: { data: [loadMatch], error: null } });
+    const worker = new OutboxWorker(factoryReturning(client));
+
+    const run = await worker.runOnce(client);
+
+    assert.deepEqual(run, { claimed: 1, sent: 1, failed: 0, claimFailed: false });
+    const insert = calls.find((call) => call.kind === 'insert')!;
+    assert.deepEqual(insert.row, {
+      user_id: ROW.recipient_id,
+      kind: 'load_match',
+      body: 'بار جدیدی مناسب ناوگان شما منتشر شد.',
+    });
+    assert.ok(calls.some((call) => call.name === 'tld_outbox_mark_sent'));
+    assert.ok(!calls.some((call) => call.name === 'tld_outbox_mark_failed'));
+  });
+
+  test('a load_match row without a payload body is parked, not sent empty', async () => {
+    const { client, calls } = fakeClient({
+      claim: { data: [{ ...ROW, kind: 'load_match', payload: { loadId: 'x' } }], error: null },
+    });
+    const worker = new OutboxWorker(factoryReturning(client));
+
+    const run = await worker.runOnce(client);
+
+    assert.equal(run.failed, 1);
+    assert.ok(!calls.some((call) => call.kind === 'insert'));
+  });
+
   test('a row without a body is parked, not sent empty', async () => {
     const { client, calls } = fakeClient({
       claim: { data: [{ ...ROW, payload: {} }], error: null },

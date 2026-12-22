@@ -22,6 +22,15 @@ export interface OutboxRun {
 
 const MAX_ERROR_LENGTH = 2000;
 
+/**
+ * The outbox kinds the dispatcher knows how to turn into a notification.
+ *
+ * `notification` is the generic kind; `load_match` is what Migration #35's
+ * auto dispatch enqueues for every eligible driver when a load is posted.
+ * Anything else is parked with an explicit reason instead of being guessed.
+ */
+export const SUPPORTED_OUTBOX_KINDS: ReadonlySet<string> = new Set(['notification', 'load_match']);
+
 function message(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.slice(0, MAX_ERROR_LENGTH);
@@ -132,7 +141,7 @@ export class OutboxWorker implements OnApplicationShutdown {
 
   /** Why this row cannot become a notification, or null when it can. */
   private reject(row: OutboxRow): string | null {
-    if (row.kind !== 'notification') {
+    if (!SUPPORTED_OUTBOX_KINDS.has(row.kind)) {
       return `unsupported outbox kind: ${row.kind}`;
     }
     const payload = row.payload as { body?: unknown; kind?: unknown } | null;

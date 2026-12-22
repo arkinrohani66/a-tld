@@ -33,12 +33,16 @@ export function LoadFormScreen({ context, onSaved, onBack }: Props) {
   const [vehicleType, setVehicleType] = useState<string | null>(null);
   const [hazardous, setHazardous] = useState(false);
   const [refrigerated, setRefrigerated] = useState(false);
+  const [oversized, setOversized] = useState(false);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [suggestion, setSuggestion] = useState<{ amount: string; distanceKm: number | null } | null>(
-    null,
-  );
+  const [suggestion, setSuggestion] = useState<{
+    amount: string;
+    distanceKm: number | null;
+    factors: { code: string; label: string; percent: number }[];
+    reason: string | null;
+  } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
 
   /** Asks the API for a fare suggestion from the current form values. */
@@ -54,17 +58,29 @@ export function LoadFormScreen({ context, onSaved, onBack }: Props) {
         ...(weightKg !== '' ? { weightKg } : {}),
         ...(hazardous ? { isHazardous: 'true' } : {}),
         ...(refrigerated ? { requiresRefrigeration: 'true' } : {}),
+        ...(oversized ? { isOversized: 'true' } : {}),
       });
       const response = await context.client.get<{
         distanceKm: number | null;
-        suggestion: { amount: string; currency: string; factors: unknown[] } | null;
+        suggestion: {
+          amount: string;
+          currency: string;
+          factors: { code: string; label: string; percent: number }[];
+        } | null;
         reason: string | null;
       }>(`/loads/pricing-suggestion?${query.toString()}`);
 
+      // The reason is kept so the screen can say why there is no number
+      // instead of silently showing nothing.
       setSuggestion(
         response.suggestion === null
-          ? null
-          : { amount: response.suggestion.amount, distanceKm: response.distanceKm },
+          ? { amount: '', distanceKm: null, factors: [], reason: response.reason }
+          : {
+              amount: response.suggestion.amount,
+              distanceKm: response.distanceKm,
+              factors: response.suggestion.factors,
+              reason: null,
+            },
       );
     } catch {
       // The suggestion is a convenience; a failure never blocks the form.
@@ -94,6 +110,7 @@ export function LoadFormScreen({ context, onSaved, onBack }: Props) {
         deliveryCity: deliveryCity.trim(),
         fare: { amount, currency: 'irr' },
         isHazardous: hazardous,
+        isOversized: oversized,
         requiresRefrigeration: refrigerated,
       };
       if (weightKg !== '') {
@@ -192,14 +209,29 @@ export function LoadFormScreen({ context, onSaved, onBack }: Props) {
         </Pressable>
         {suggestion !== null ? (
           <View style={styles.suggestCard}>
-            <Text style={styles.suggestAmount}>{formatIrr(suggestion.amount)}</Text>
-            <Text style={styles.suggestMeta}>
-              {suggestion.distanceKm === null ? '' : `مسیر تقریبی: ${suggestion.distanceKm} کیلومتر · `}
-              پیشنهاد فقط راهنماست؛ کرایه نهایی با شماست.
-            </Text>
-            <Pressable onPress={() => setAmount(suggestion.amount)}>
-              <Text style={styles.suggestApply}>استفاده از این مبلغ</Text>
-            </Pressable>
+            {suggestion.amount === '' ? (
+              <Text style={styles.suggestMeta}>
+                {suggestion.reason === 'DISTANCE_UNKNOWN'
+                  ? 'برای این مسیر فاصله قابل محاسبه نیست؛ نام استان را به فارسی یا انگلیسی دقیق وارد کنید.'
+                  : 'پیشنهادی برای این بار محاسبه نشد.'}
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.suggestAmount}>{formatIrr(suggestion.amount)}</Text>
+                <Text style={styles.suggestMeta}>
+                  {suggestion.distanceKm === null ? '' : `مسیر تقریبی: ${suggestion.distanceKm} کیلومتر · `}
+                  پیشنهاد فقط راهنماست؛ کرایه نهایی با شماست.
+                </Text>
+                {suggestion.factors.length > 0 ? (
+                  <Text style={styles.suggestMeta}>
+                    عوامل: {suggestion.factors.map((factor) => `${factor.label} (${factor.percent}٪)`).join('، ')}
+                  </Text>
+                ) : null}
+                <Pressable onPress={() => setAmount(suggestion.amount)}>
+                  <Text style={styles.suggestApply}>استفاده از این مبلغ</Text>
+                </Pressable>
+              </>
+            )}
           </View>
         ) : null}
 
@@ -222,6 +254,7 @@ export function LoadFormScreen({ context, onSaved, onBack }: Props) {
 
         <ToggleRow label="مواد خطرناک" value={hazardous} onChange={setHazardous} disabled={saving} />
         <ToggleRow label="نیاز به یخچال" value={refrigerated} onChange={setRefrigerated} disabled={saving} />
+        <ToggleRow label="فوق‌سنگین یا حجیم" value={oversized} onChange={setOversized} disabled={saving} />
 
         <Field label="توضیحات (اختیاری)">
           <TextInput

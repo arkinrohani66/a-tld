@@ -41,20 +41,22 @@ export const VEHICLE_DOCUMENT_KINDS: readonly string[] = [
   'trailer_card',
 ];
 
+/** Mirrors public.vehicle_type exactly (Migration #1). */
 export const VEHICLE_TYPES: readonly string[] = [
-  'truck_2w',
-  'truck_4w',
-  'truck_6w',
+  'tractor_unit',
   'truck_10w',
-  'truck_18w',
-  'tractor',
+  'truck_6w',
+  'truck_single_axle',
+  'truck_double_axle',
   'trailer',
   'semi_trailer',
 ];
 
-export const PLATE_TYPES: readonly string[] = ['public', 'private', 'government', 'diplomatic', 'temporary'];
+/** Mirrors public.plate_type exactly (Migration #1). */
+export const PLATE_TYPES: readonly string[] = ['public', 'private', 'other'];
 
-export const PLATE_COLORS: readonly string[] = ['yellow', 'white', 'red', 'green', 'blue'];
+/** Mirrors public.plate_background_color exactly (Migration #1). */
+export const PLATE_COLORS: readonly string[] = ['white', 'yellow', 'red', 'blue', 'green', 'other'];
 
 const SHA256 = /^[0-9a-f]{64}$/u;
 const MIME = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/u;

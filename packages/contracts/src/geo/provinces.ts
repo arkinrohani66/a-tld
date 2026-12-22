@@ -51,6 +51,67 @@ const CAPITALS: Readonly<Record<string, GeoPoint>> = Object.freeze({
   bandar_langeh: { latitude: 26.55, longitude: 54.88 },
 });
 
+/**
+ * Persian names as people type them in the app (province or capital name).
+ * Keys are compared after `persianKey` strips spaces and ZWNJ, so both
+ * «خرم آباد» and «خرم‌آباد» work.
+ */
+const PROVINCE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  // Province names
+  'تهران': 'tehran',
+  'آذربایجان شرقی': 'tabriz',
+  'آذربایجان غربی': 'urmia',
+  'اردبیل': 'ardabil',
+  'اصفهان': 'isfahan',
+  'البرز': 'karaj',
+  'ایلام': 'ilam',
+  'بوشهر': 'bushehr',
+  'چهارمحال و بختیاری': 'shahrekord',
+  'خراسان جنوبی': 'birjand',
+  'خراسان رضوی': 'mashhad',
+  'خراسان شمالی': 'bojnord',
+  'خوزستان': 'ahvaz',
+  'زنجان': 'zanjan',
+  'سمنان': 'semnan',
+  'سیستان و بلوچستان': 'zahedan',
+  'فارس': 'shiraz',
+  'قزوین': 'qazvin',
+  'قم': 'qom',
+  'کردستان': 'sanandaj',
+  'کرمان': 'kerman',
+  'کرمانشاه': 'kermanshah',
+  'کهگیلویه و بویراحمد': 'yasuj',
+  'گلستان': 'gorgan',
+  'گیلان': 'rasht',
+  'لرستان': 'khormabad',
+  'مازندران': 'sari',
+  'مرکزی': 'arak',
+  'هرمزگان': 'bandarabbas',
+  'همدان': 'hamadan',
+  'یزد': 'yazd',
+  // Capital names
+  'تبریز': 'tabriz',
+  'مشهد': 'mashhad',
+  'شیراز': 'shiraz',
+  'اهواز': 'ahvaz',
+  'رشت': 'rasht',
+  'زاهدان': 'zahedan',
+  'کرج': 'karaj',
+  'بجنورد': 'bojnord',
+  'یاسوج': 'yasuj',
+  'خرم آباد': 'khormabad',
+  'گرگان': 'gorgan',
+  'بندرعباس': 'bandarabbas',
+  'بندر لنگه': 'bandar_langeh',
+  'بندرلنگه': 'bandar_langeh',
+  'اراک': 'arak',
+  'ساری': 'sari',
+  'شهرکرد': 'shahrekord',
+  'بیرجند': 'birjand',
+  'ارومیه': 'urmia',
+  'سنندج': 'sanandaj',
+});
+
 /** Accepts the stored province string; case and surrounding spaces are ignored. */
 export function provinceKey(province: string): string {
   return province
@@ -60,9 +121,38 @@ export function provinceKey(province: string): string {
     .replaceAll('-', '');
 }
 
+/**
+ * A key for Persian input: Arabic yeh/kaf are folded to their Persian forms
+ * and the zero-width non-joiner plus spaces are dropped, so «خرم‌آباد»,
+ * «خرم آباد» and «خرمآباد» all read the same.
+ */
+function persianKey(province: string): string {
+  return province
+    .trim()
+    .replace(/[\u200c\u200e\u200f]/gu, '')
+    .replaceAll('ي', 'ی')
+    .replaceAll('ك', 'ک')
+    .replace(/\s+/gu, '');
+}
+
+const ALIASES_BY_KEY: Readonly<Record<string, string>> = Object.freeze(
+  Object.fromEntries(Object.entries(PROVINCE_ALIASES).map(([name, key]) => [persianKey(name), key])),
+);
+
+/**
+ * The capital of a province given as an English key («tehran»), or as the
+ * Persian name a user types in the app («تهران», «آذربایجان شرقی»).
+ */
 export function provinceCapital(province: string): GeoPoint | null {
   const key = provinceKey(province);
-  return CAPITALS[key] ?? null;
+  const direct = CAPITALS[key];
+  if (direct !== undefined) {
+    return direct;
+  }
+
+  const alias = ALIASES_BY_KEY[persianKey(province)];
+
+  return alias === undefined ? null : CAPITALS[alias] ?? null;
 }
 
 /** Straight-line distance in kilometres, rounded to one decimal. */

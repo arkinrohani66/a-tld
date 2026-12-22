@@ -575,6 +575,22 @@ test('an unknown province answers no suggestion instead of a wrong one', async (
   assert.equal(response.body.reason, 'DISTANCE_UNKNOWN');
 });
 
+test('Persian province names give the same suggestion as the English ones', async () => {
+  const english = await request(app.getHttpServer())
+    .get('/api/loads/pricing-suggestion?pickupProvince=tehran&deliveryProvince=tabriz&weightKg=12000')
+    .set('Authorization', `Bearer ${TOKEN}`)
+    .expect(200);
+
+  const persian = await request(app.getHttpServer())
+    .get('/api/loads/pricing-suggestion?pickupProvince=%D8%AA%D9%87%D8%B1%D8%A7%D9%86&deliveryProvince=%D8%AA%D8%A8%D8%B1%DB%8C%D8%B2&weightKg=12000')
+    .set('Authorization', `Bearer ${TOKEN}`)
+    .expect(200);
+
+  assert.equal(persian.body.distanceKm, english.body.distanceKm);
+  assert.equal(persian.body.suggestion.amount, english.body.suggestion.amount);
+  assert.equal(persian.body.reason, null);
+});
+
 test('a non-positive weight is refused before any database call', async () => {
   const response = await request(app.getHttpServer())
     .get('/api/loads/pricing-suggestion?pickupProvince=tehran&deliveryProvince=tabriz&weightKg=0')
